@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { log } from "@/lib/logger";
 import { calcApplicationCost, convertQuantity } from "@/lib/finance";
 import type { Product } from "@/types";
-import { idSchema, parse, parseForm } from "@/lib/validation/common";
-import { applicationSchema, createPoolSchema, poolVolumeSchema } from "@/lib/validation/schemas";
+import { idSchema, parse } from "@/lib/validation/common";
+import { applicationSchema, poolVolumeSchema } from "@/lib/validation/schemas";
 
 export async function confirmProductApplication(
   productId: string,
@@ -91,18 +91,4 @@ export async function updatePoolVolume(poolId: string, rawVolume: number) {
   revalidatePath("/");
   revalidatePath("/insights");
   revalidatePath("/medicoes");
-}
-
-export async function createPool(formData: FormData) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: "Não autenticado" };
-
-  const input = parseForm(createPoolSchema, formData);
-  if (!input.ok) return { error: input.error };
-
-  const { error } = await supabase.from("pools").insert({ user_id: user.id, ...input.data });
-
-  if (error) return { error: error.message };
-  revalidatePath("/");
 }

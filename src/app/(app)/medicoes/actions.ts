@@ -4,6 +4,15 @@ import { revalidatePath } from "next/cache";
 import { log } from "@/lib/logger";
 import { idSchema, parse, parseForm } from "@/lib/validation/common";
 import { measurementSchema, newMeasurementSchema } from "@/lib/validation/schemas";
+import { isOwnPhotoPath } from "@/lib/photos";
+
+type Client = Awaited<ReturnType<typeof createClient>>;
+
+// measurements don't have user_id — ownership is verified through the user's pools
+async function userPoolIds(supabase: Client, userId: string): Promise<string[]> {
+  const { data } = await supabase.from("pools").select("id").eq("user_id", userId);
+  return (data ?? []).map((p) => p.id);
+}
 
 function revalidateMeasurementViews() {
   revalidatePath("/medicoes");
@@ -20,20 +29,14 @@ export async function deleteMeasurement(id: string) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
-  // measurements don't have user_id — ownership is verified through the pool
-  const { data: pool } = await supabase
-    .from("pools")
-    .select("id")
-    .eq("user_id", user.id)
-    .single();
-
-  if (!pool) return { error: "Piscina não encontrada" };
+  const poolIds = await userPoolIds(supabase, user.id);
+  if (poolIds.length === 0) return { error: "Piscina não encontrada" };
 
   const { error } = await supabase
     .from("measurements")
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", parsedId.data)
-    .eq("pool_id", pool.id);
+    .in("pool_id", poolIds);
 
   if (error) {
     log({ level: "error", action: "deleteMeasurement", userId: user.id, measurementId: id, error: error.message });
@@ -54,14 +57,8 @@ export async function editMeasurement(id: string, formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
-  // Verify pool ownership first — measurements don't have user_id directly.
-  const { data: pool } = await supabase
-    .from("pools")
-    .select("id")
-    .eq("user_id", user.id)
-    .single();
-
-  if (!pool) return { error: "Piscina não encontrada" };
+  const poolIds = await userPoolIds(supabase, user.id);
+  if (poolIds.length === 0) return { error: "Piscina não encontrada" };
 
   const { measured_at, ...values } = input.data;
 
@@ -69,7 +66,7 @@ export async function editMeasurement(id: string, formData: FormData) {
     .from("measurements")
     .update({ ...values, ...(measured_at ? { measured_at } : {}) })
     .eq("id", parsedId.data)
-    .eq("pool_id", pool.id);
+    .in("pool_id", poolIds);
 
   if (error) {
     log({ level: "error", action: "editMeasurement", userId: user.id, measurementId: id, error: error.message });
@@ -90,7 +87,12 @@ export async function addMeasurement(poolId: string, formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
-  const { pool_volume, measured_at, ...values } = input.data;
+  const { pool_volume, measured_at, image_path, ...values } = input.data;
+
+  // Only accept a photo uploaded into the user's own Storage folder
+  if (image_path !== null && !isOwnPhotoPath(image_path, user.id)) {
+    return { error: "Foto inválida. Envie a imagem novamente." };
+  }
 
   // The new-measurement form lets the user adjust the current water volume
   // (e.g. pool partially drained) before dosages are calculated.
@@ -105,6 +107,7 @@ export async function addMeasurement(poolId: string, formData: FormData) {
   const { error } = await supabase.from("measurements").insert({
     pool_id: parsedPoolId.data,
     ...values,
+    image_url: image_path,
     ...(measured_at ? { measured_at } : {}),
   });
 

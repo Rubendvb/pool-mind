@@ -1,12 +1,25 @@
-export type PoolType = "vinil" | "fibra" | "alvenaria";
+/** Lining (revestimento). vinil/fibra use the lower hardness range. */
+export type PoolType = "vinil" | "fibra" | "alvenaria" | "azulejo" | "pastilha" | "pintura" | "outro";
+
+export type PoolShape = "rectangular" | "square" | "round" | "oval" | "free";
 
 export interface Pool {
   id: string;
   user_id: string;
   name: string;
-  volume: number; // litros
+  volume: number; // litros — fonte de verdade para as dosagens
   type: PoolType;
   created_at: string;
+  // Phase 9: geometry (optional until migration 013 is applied)
+  shape?: PoolShape;
+  length_m?: number | null;
+  width_m?: number | null;
+  diameter_m?: number | null;
+  depth_min_m?: number | null;
+  depth_max_m?: number | null;
+  volume_adjustment_l?: number;
+  surface_area_m2?: number | null;
+  installed_at?: string | null;
 }
 
 export type ParameterStatus = "ok" | "warning" | "danger" | "unknown";

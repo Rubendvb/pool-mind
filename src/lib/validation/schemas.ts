@@ -10,9 +10,10 @@ import {
   UNITS,
 } from "./common";
 import { CATALOG_KEYS, getCatalogItem } from "@/lib/chemistry/catalog";
+import { calcPoolGeometry, POOL_SHAPES } from "@/lib/calculators/volume";
 
 // Enum values mirror the CHECK constraints in supabase/migrations and the unions in src/types.
-export const POOL_TYPES = ["vinil", "fibra", "alvenaria"] as const;
+export const POOL_TYPES = ["vinil", "fibra", "alvenaria", "azulejo", "pastilha", "pintura", "outro"] as const;
 export const TASK_CATEGORIES = ["piscina", "casa", "jardim"] as const;
 export const TASK_FREQUENCIES = ["diaria", "semanal", "quinzenal", "mensal", "unica"] as const;
 export const PRODUCT_CATEGORIES = [
@@ -37,11 +38,78 @@ export const poolVolumeSchema = requiredNumber("Volume da piscina", {
   integer: true,
 }).refine((v) => v > 0, { error: "Volume da piscina deve ser maior que zero" });
 
-export const createPoolSchema = z.object({
+const poolFields = z.object({
   name: requiredText("Nome da piscina", 80),
-  volume: poolVolumeSchema,
-  type: z.enum(POOL_TYPES, { error: "Tipo de piscina inválido" }),
+  type: z.enum(POOL_TYPES, { error: "Revestimento inválido" }),
+  shape: z.preprocess(
+    (v) => (v === undefined || v === null || v === "" ? "free" : v),
+    z.enum(POOL_SHAPES, { error: "Formato inválido" })
+  ),
+  length_m: optionalNumber("Comprimento", { positive: true, max: 100 }),
+  width_m: optionalNumber("Largura", { positive: true, max: 100 }),
+  diameter_m: optionalNumber("Diâmetro", { positive: true, max: 100 }),
+  depth_min_m: optionalNumber("Profundidade mínima", { positive: true, max: 10 }),
+  depth_max_m: optionalNumber("Profundidade máxima", { positive: true, max: 10 }),
+  volume_adjustment_l: optionalNumber("Ajuste de volume", { min: -1_000_000, max: 1_000_000, integer: true }),
+  volume: optionalNumber("Volume da piscina", { positive: true, max: MAX_POOL_VOLUME_L, integer: true }),
+  installed_at: optionalDate("Data de instalação"),
 });
+
+/**
+ * Pool create/update. For geometric shapes the volume is CALCULATED from the
+ * dimensions (server-side, never trusted from the client); for "free" the typed
+ * volume is required. Dimensions irrelevant to the shape are cleared.
+ */
+export const poolSchema = poolFields
+  .superRefine((p, ctx) => {
+    if (p.shape === "free") {
+      if (p.volume === null || p.volume <= 0) {
+        ctx.addIssue({ code: "custom", message: "Informe o volume da piscina (litros)" });
+      }
+      return;
+    }
+    if (p.depth_min_m !== null && p.depth_max_m !== null && p.depth_min_m > p.depth_max_m) {
+      ctx.addIssue({ code: "custom", message: "A profundidade mínima não pode ser maior que a máxima" });
+      return;
+    }
+    const geo = calcPoolGeometry(toGeometryInput(p));
+    if (!geo) {
+      ctx.addIssue({ code: "custom", message: "Informe as medidas do formato escolhido e ao menos uma profundidade" });
+    } else if (geo.volumeLiters > MAX_POOL_VOLUME_L) {
+      ctx.addIssue({ code: "custom", message: "Volume calculado muito alto: confira as medidas (em metros)" });
+    }
+  })
+  .transform((p) => {
+    const geo = p.shape === "free" ? null : calcPoolGeometry(toGeometryInput(p))!;
+    const usesLength = p.shape === "rectangular" || p.shape === "square" || p.shape === "oval";
+    const usesWidth = p.shape === "rectangular" || p.shape === "oval";
+    return {
+      name: p.name,
+      type: p.type,
+      shape: p.shape,
+      length_m: usesLength ? p.length_m : null,
+      width_m: usesWidth ? p.width_m : null,
+      diameter_m: p.shape === "round" ? p.diameter_m : null,
+      depth_min_m: p.shape === "free" ? null : p.depth_min_m,
+      depth_max_m: p.shape === "free" ? null : p.depth_max_m,
+      volume_adjustment_l: p.shape === "free" ? 0 : (p.volume_adjustment_l ?? 0),
+      surface_area_m2: geo?.surfaceAreaM2 ?? null,
+      volume: geo ? geo.volumeLiters : p.volume!,
+      installed_at: p.installed_at,
+    };
+  });
+
+function toGeometryInput(p: z.output<typeof poolFields>) {
+  return {
+    shape: p.shape,
+    length: p.length_m,
+    width: p.width_m,
+    diameter: p.diameter_m,
+    depthMin: p.depth_min_m,
+    depthMax: p.depth_max_m,
+    adjustmentLiters: p.volume_adjustment_l,
+  };
+}
 
 // ─── Measurements ─────────────────────────────────────────────────────────
 
@@ -73,6 +141,8 @@ export const measurementSchema = z.object({
 
 export const newMeasurementSchema = measurementSchema.extend({
   pool_volume: poolVolumeSchema,
+  // Storage path of an already-uploaded photo; ownership is checked in the action
+  image_path: optionalText("Foto", 200),
 });
 
 // ─── Products ─────────────────────────────────────────────────────────────

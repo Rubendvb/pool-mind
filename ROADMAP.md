@@ -153,7 +153,7 @@ _Detalhamento completo, bugs, modelo de dados, motor químico v2 e critérios de
 |---|---|---|---|
 | 7 — Correções e segurança ✅ | Cron GET + filtro por usuário, RPC `apply_product_usage` com `auth.uid()`, conversão de unidades no débito de estoque, idempotência, fallbacks químicos incorretos, Zod, `queries.ts` por domínio | — | Baixa |
 | 8 — Motor químico v2 ✅ | `src/lib/chemistry/` determinístico, fórmulas estequiométricas, bloqueio sem ficha técnica, faixas versionadas, catálogo de produtos, aviso legal | 7 | Alta |
-| 9 — Piscina completa + multi-piscina | Geometria persistida, seletor de piscina, detalhes, fotos, onboarding | 7 | Média |
+| 9 — Piscina completa + multi-piscina ✅ | Geometria persistida, seletor de piscina, detalhes, fotos, onboarding | 7 | Média |
 | 10 — Plano de tratamento + diagnóstico | Plano passo a passo com temporizadores, árvores de diagnóstico, controle de CYA | 8 | Alta |
 | 11 — Equipamentos e hidráulica | Equipamentos, filtração, válvula seletora, pressão e retrolavagem | 9 | Média |
 | 12 — Multi-tenant | Organizations, memberships, papéis, compartilhamento | 9 | Alta |

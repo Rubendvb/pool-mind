@@ -4,6 +4,7 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { addMeasurement } from "@/app/(app)/medicoes/actions";
 import { AdvancedMeasurementFields } from "./AdvancedMeasurementFields";
+import { uploadMeasurementPhoto, removeMeasurementPhoto } from "@/lib/photos-client";
 
 interface Props {
   poolId: string;
@@ -27,7 +28,15 @@ export function NewMeasurementButton({ poolId, poolVolume }: Props) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const { toast } = useToast();
+
+  function choosePhoto(file: File | null) {
+    if (preview) URL.revokeObjectURL(preview);
+    setPhoto(file);
+    setPreview(file ? URL.createObjectURL(file) : null);
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -39,13 +48,27 @@ export function NewMeasurementButton({ poolId, poolVolume }: Props) {
     const raw = formData.get("measured_at") as string;
     if (raw) formData.set("measured_at", new Date(raw).toISOString());
 
+    let uploadedPath: string | null = null;
+    if (photo) {
+      const upload = await uploadMeasurementPhoto(photo);
+      if ("error" in upload) {
+        setError(upload.error);
+        setPending(false);
+        return;
+      }
+      uploadedPath = upload.path;
+      formData.set("image_path", upload.path);
+    }
+
     const result = await addMeasurement(poolId, formData);
     if (result?.error) {
+      if (uploadedPath) await removeMeasurementPhoto(uploadedPath);
       setError(result.error);
       setPending(false);
     } else {
       setOpen(false);
       setPending(false);
+      choosePhoto(null);
       toast("Medição salva!");
     }
   }
@@ -106,6 +129,28 @@ export function NewMeasurementButton({ poolId, poolVolume }: Props) {
             ))}
           </div>
           <AdvancedMeasurementFields />
+          <div className="flex flex-col gap-1">
+            <label htmlFor="measurement-photo" className="text-xs text-ocean-400 font-medium">
+              Foto da fita ou da água (opcional)
+            </label>
+            <input
+              id="measurement-photo"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => choosePhoto(e.target.files?.[0] ?? null)}
+              className="text-xs text-ocean-300 file:mr-3 file:px-3 file:py-2 file:rounded-xl file:border-0 file:bg-ocean-700 file:text-white file:text-xs"
+            />
+            {preview && (
+              <div className="flex items-center gap-3 mt-1">
+                {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
+                <img src={preview} alt="Prévia da foto selecionada" className="w-16 h-16 object-cover rounded-lg" />
+                <button type="button" onClick={() => choosePhoto(null)} className="text-xs text-ocean-400 underline">
+                  Remover foto
+                </button>
+              </div>
+            )}
+          </div>
           <div className="flex flex-col gap-1">
             <label className="text-xs text-ocean-400 font-medium">Observações (opcional)</label>
             <input

@@ -96,11 +96,12 @@ src/
 
 ### Tabelas
 
-**`pools`** — uma por usuário (por ora)
-- `id`, `user_id`, `name`, `volume` (litros), `type` (vinil/fibra/alvenaria), `created_at`
+**`pools`** — várias por usuário; a ativa fica no cookie `active_pool_id`
+- `id`, `user_id`, `name`, `volume` (litros — fonte de verdade das dosagens), `type` (revestimento: vinil/fibra/alvenaria/azulejo/pastilha/pintura/outro), `created_at`
+- Geometria: `shape` (rectangular/square/round/oval/free), `length_m`, `width_m`, `diameter_m`, `depth_min_m`, `depth_max_m`, `volume_adjustment_l`, `surface_area_m2`, `installed_at`
 
 **`measurements`**
-- `id`, `pool_id`, `ph`, `chlorine`, `alkalinity`, `hardness` (nullable), `notes`, `image_url`, `measured_at`
+- `id`, `pool_id`, `ph`, `chlorine`, `alkalinity`, `hardness` (nullable), `total_chlorine`, `cya`, `temperature` (nullable), `notes`, `image_url` (caminho no Storage `measurement-photos/<uid>/<uuid>.jpg`), `measured_at`, `deleted_at`
 
 **`tasks`**
 - `id`, `user_id`, `title`, `category` (piscina/casa/jardim), `frequency` (diaria/semanal/quinzenal/mensal), `next_due` (date), `status` (pendente/concluida/atrasada), `created_at`
@@ -116,6 +117,7 @@ Aplicadas pelo SQL Editor do Supabase, em ordem (lista completa no README). Dest
 - `001_initial_schema.sql` — schema + RLS + trigger
 - `011_security_fixes.sql` — RPC `apply_product_usage` segura, idempotência, log append-only
 - `012_measurements_v2_catalog.sql` — `measurements.total_chlorine/cya/temperature`, `products.catalog_key`
+- `013_pool_geometry_photos.sql` — geometria da piscina, revestimentos novos, bucket privado `measurement-photos`
 
 ---
 
@@ -150,6 +152,8 @@ Etapas: alcalinidade (1) → pH (2, calculado com a TA projetada) → cloro (3) 
 
 **Queries:**
 - Sempre via `@/lib/supabase/queries` (pasta `src/lib/supabase/queries/`, um arquivo por domínio + `index.ts`)
+- `getPool()` devolve a **piscina ativa** (cookie `active_pool_id`, validado contra as piscinas do usuário; senão a mais antiga). `getPools()` lista todas. Trocar a ativa: `setActivePool` em `src/app/(app)/piscinas/actions.ts`
+- Nunca assumir uma piscina só com `.single()` por `user_id`: verificar posse por `.in("pool_id", poolIds)`
 - Funções de leitura usam `cache()` do React para deduplicação por request
 - Mutações (insert/update) chamam `revalidatePath()` para invalidar o cache
 
@@ -183,6 +187,11 @@ Fase 7 ✅ concluída (requer aplicar a migration `011_security_fixes.sql`):
 
 Fase 8 ✅ concluída (requer aplicar a migration `012_measurements_v2_catalog.sql`): motor químico v2 com catálogo de referência — ver seção acima.
 
-Próxima: Fase 9 — Piscina completa + múltiplas piscinas.
+Fase 9 ✅ concluída (requer aplicar a migration `013_pool_geometry_photos.sql`):
+- Várias piscinas por usuário, seletor no cabeçalho, páginas `/piscinas`, `/piscinas/nova`, `/piscinas/[id]` (exclusão exige digitar o nome)
+- Cadastro por formato e medidas: o volume é calculado no servidor (`poolSchema` + `calcPoolGeometry` em `src/lib/calculators/volume.ts`); formato livre = volume manual
+- Fotos nas medições: upload direto do navegador para `measurement-photos/<uid>/` (comprimido para 1600 px), exibidas com URL assinada (`getPhotoUrls`); servidor só aceita caminhos da pasta do usuário (`isOwnPhotoPath`)
 
-> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/` e `lib/supabase/queries/`.
+Próxima: Fase 10 — Plano de tratamento + diagnóstico.
+
+> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/` e `lib/photos*.ts`.

@@ -4,10 +4,11 @@ import { ApplicationsReport } from "@/components/insights/ApplicationsReport";
 import { MonthlyFinanceReport } from "@/components/insights/MonthlyFinanceReport";
 import { NotificationSetup } from "@/components/push/NotificationSetup";
 import { ParameterChartClient } from "@/components/insights/ParameterChartClient";
-import { getPool, getMeasurements, getApplications } from "@/lib/supabase/queries";
+import { getPool, getPools, getMeasurements, getApplications } from "@/lib/supabase/queries";
+import { PoolSwitcher } from "@/components/pools/PoolSwitcher";
 
 export default async function InsightsPage() {
-  const pool = await getPool();
+  const [pool, pools] = await Promise.all([getPool(), getPools()]);
 
   if (!pool) {
     return (
@@ -42,7 +43,7 @@ export default async function InsightsPage() {
     <main className="pb-24 max-w-lg mx-auto w-full">
       <Header
         title="Insights"
-        subtitle={pool.name}
+        subtitle={<PoolSwitcher pools={pools} activeId={pool.id} />}
         action={
           <Link
             href="/configuracoes"

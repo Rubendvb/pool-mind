@@ -6,10 +6,11 @@ import { TasksPreview } from "@/components/dashboard/TasksPreview";
 import { VolumeEditor } from "@/components/dashboard/VolumeEditor";
 import { NewMeasurementButton } from "@/components/measurements/NewMeasurementButton";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { getPool } from "@/lib/supabase/queries";
+import { getPool, getPools } from "@/lib/supabase/queries";
+import { PoolSwitcher } from "@/components/pools/PoolSwitcher";
 
 export default async function DashboardPage() {
-  const pool = await getPool();
+  const [pool, pools] = await Promise.all([getPool(), getPools()]);
 
   if (!pool) {
     return (
@@ -24,7 +25,7 @@ export default async function DashboardPage() {
     <main className="pb-24 max-w-lg mx-auto w-full">
       <Header
         title="Pool Mind"
-        subtitle={pool.name}
+        subtitle={<PoolSwitcher pools={pools} activeId={pool.id} />}
         action={<NewMeasurementButton poolId={pool.id} poolVolume={pool.volume} />}
       />
       <div className="px-4 flex flex-col gap-4">

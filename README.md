@@ -82,7 +82,10 @@ supabase/migrations/009_product_dosage_rules.sql
 supabase/migrations/010_task_once.sql
 supabase/migrations/011_security_fixes.sql
 supabase/migrations/012_measurements_v2_catalog.sql
+supabase/migrations/013_pool_geometry_photos.sql
 ```
+
+A migration 013 também cria o bucket privado `measurement-photos` no Supabase Storage, com regras que só deixam cada usuário acessar a própria pasta.
 
 Em seguida, vá em **Authentication → URL Configuration** e adicione às Redirect URLs:
 

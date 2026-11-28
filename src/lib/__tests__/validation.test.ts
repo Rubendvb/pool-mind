@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { parse, parseForm } from "../validation/common";
 import {
   applicationSchema,
-  createPoolSchema,
+  poolSchema,
   dosageRuleSchema,
   measurementSchema,
   newMeasurementSchema,
@@ -97,14 +97,14 @@ describe("poolVolumeSchema", () => {
   });
 });
 
-describe("createPoolSchema", () => {
+describe("poolSchema", () => {
   it("tipo fora do enum → erro", () => {
-    const r = parseForm(createPoolSchema, form({ name: "Casa", volume: "30000", type: "azulejo" }));
-    expect(r).toEqual({ ok: false, error: "Tipo de piscina inválido" });
+    const r = parseForm(poolSchema, form({ name: "Casa", volume: "30000", type: "madeira" }));
+    expect(r).toEqual({ ok: false, error: "Revestimento inválido" });
   });
 
   it("nome só com espaços → erro", () => {
-    const r = parseForm(createPoolSchema, form({ name: "   ", volume: "30000", type: "vinil" }));
+    const r = parseForm(poolSchema, form({ name: "   ", volume: "30000", type: "vinil" }));
     expect(r).toEqual({ ok: false, error: "Nome da piscina é obrigatório" });
   });
 });
@@ -243,5 +243,51 @@ describe("Fase 8: campos novos", () => {
     const fd = new FormData();
     for (const [k, v] of Object.entries({ name: "X", category: "chlorine", unit: "kg", catalog_key: "cloro_magico" })) fd.set(k, v);
     expect(parseForm(productSchema, fd).ok).toBe(false);
+  });
+});
+
+describe("poolSchema — geometria (Fase 9)", () => {
+  it("formato livre exige volume e limpa as medidas", () => {
+    const r = parseForm(poolSchema, form({ name: "P", type: "vinil", shape: "free", volume: "30000", length_m: "8" }));
+    expect(r.ok && r.data).toMatchObject({ volume: 30000, length_m: null, surface_area_m2: null });
+    expect(parseForm(poolSchema, form({ name: "P", type: "vinil", shape: "free" })).ok).toBe(false);
+  });
+
+  it("retangular calcula o volume no servidor e ignora o volume enviado", () => {
+    const r = parseForm(poolSchema, form({
+      name: "P", type: "azulejo", shape: "rectangular",
+      length_m: "8", width_m: "4", depth_min_m: "1", depth_max_m: "1,8", volume: "999",
+    }));
+    expect(r.ok && r.data).toMatchObject({ volume: 44800, surface_area_m2: 32, diameter_m: null });
+  });
+
+  it("redonda limpa comprimento/largura", () => {
+    const r = parseForm(poolSchema, form({ name: "P", type: "fibra", shape: "round", diameter_m: "4", depth_max_m: "1.2", length_m: "9" }));
+    expect(r.ok && r.data).toMatchObject({ volume: 15080, length_m: null, width_m: null });
+  });
+
+  it("ajuste negativo (prainha) é aplicado", () => {
+    const r = parseForm(poolSchema, form({ name: "P", type: "vinil", shape: "square", length_m: "5", depth_min_m: "1.2", volume_adjustment_l: "-2000" }));
+    expect(r.ok && r.data.volume).toBe(28000);
+  });
+
+  it("medidas faltando → erro claro", () => {
+    const r = parseForm(poolSchema, form({ name: "P", type: "vinil", shape: "rectangular", length_m: "8", depth_min_m: "1" }));
+    expect(r).toEqual({ ok: false, error: "Informe as medidas do formato escolhido e ao menos uma profundidade" });
+  });
+
+  it("profundidade mínima maior que a máxima → erro", () => {
+    const r = parseForm(poolSchema, form({ name: "P", type: "vinil", shape: "square", length_m: "5", depth_min_m: "2", depth_max_m: "1" }));
+    expect(r.ok).toBe(false);
+  });
+
+  it("medidas em centímetros por engano (volume absurdo) → erro", () => {
+    const r = parseForm(poolSchema, form({ name: "P", type: "vinil", shape: "rectangular", length_m: "90", width_m: "90", depth_min_m: "9" }));
+    expect(r).toEqual({ ok: false, error: "Volume calculado muito alto: confira as medidas (em metros)" });
+  });
+
+  it("sem shape (formulário antigo) → tratado como livre", () => {
+    const r = parseForm(poolSchema, form({ name: "P", type: "vinil", volume: "30000" }));
+    expect(r.ok && r.data.shape).toBe("free");
   });
 });

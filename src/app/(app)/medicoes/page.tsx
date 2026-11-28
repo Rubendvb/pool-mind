@@ -5,7 +5,8 @@ import { StatusDot } from "@/components/ui/StatusBadge";
 import { NewMeasurementButton } from "@/components/measurements/NewMeasurementButton";
 import { DeleteMeasurementButton } from "@/components/measurements/DeleteMeasurementButton";
 import { EditMeasurementButton } from "@/components/measurements/EditMeasurementButton";
-import { getPool, getMeasurements } from "@/lib/supabase/queries";
+import { getPool, getPools, getMeasurements, getPhotoUrls } from "@/lib/supabase/queries";
+import { PoolSwitcher } from "@/components/pools/PoolSwitcher";
 import { buildParameters, overallStatus } from "@/lib/chemistry";
 
 const PAGE_SIZE = 10;
@@ -19,7 +20,7 @@ export default async function MedicoesPage({
   const { limit: limitParam } = await searchParams;
   const limit = Math.min(Math.max(Number(limitParam) || PAGE_SIZE, PAGE_SIZE), MAX_LIMIT);
 
-  const pool = await getPool();
+  const [pool, pools] = await Promise.all([getPool(), getPools()]);
 
   if (!pool) {
     return (
@@ -34,12 +35,15 @@ export default async function MedicoesPage({
   const allFetched = await getMeasurements(pool.id, limit + 1);
   const hasMore = allFetched.length > limit;
   const measurements = hasMore ? allFetched.slice(0, limit) : allFetched;
+  const photoUrls = await getPhotoUrls(
+    measurements.map((m) => m.image_url).filter((p): p is string => !!p)
+  );
 
   return (
     <main className="pb-24 max-w-lg mx-auto w-full">
       <Header
         title="Medições"
-        subtitle={pool.name}
+        subtitle={<PoolSwitcher pools={pools} activeId={pool.id} />}
         action={<NewMeasurementButton poolId={pool.id} poolVolume={pool.volume} />}
       />
 
@@ -93,6 +97,23 @@ export default async function MedicoesPage({
                   <ParameterCard key={p.key} param={p} />
                 ))}
               </div>
+              {m.image_url && photoUrls[m.image_url] && (
+                <a
+                  href={photoUrls[m.image_url]}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="glass p-2 flex items-center gap-3 rounded-xl hover:bg-white/5 transition-colors"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL from private storage */}
+                  <img
+                    src={photoUrls[m.image_url]}
+                    alt={`Foto da medição de ${date}`}
+                    loading="lazy"
+                    className="w-14 h-14 object-cover rounded-lg"
+                  />
+                  <span className="text-xs text-ocean-300">📷 Ver foto da medição</span>
+                </a>
+              )}
               {i < measurements.length - 1 && (
                 <div className="border-b border-white/5 mt-1" />
               )}

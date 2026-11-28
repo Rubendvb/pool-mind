@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { LogoutButton } from "@/components/layout/LogoutButton";
 import { createClient } from "@/lib/supabase/server";
@@ -29,6 +30,20 @@ export default async function ConfiguracoesPage() {
               </p>
             </div>
           </div>
+        </section>
+
+        {/* Piscinas */}
+        <section>
+          <h2 className="text-xs font-semibold text-ocean-400 uppercase tracking-wider mb-2">
+            Piscinas
+          </h2>
+          <Link href="/piscinas" className="glass p-4 flex items-center justify-between hover:bg-white/5 transition-colors">
+            <div>
+              <p className="text-sm font-medium text-white">Minhas piscinas</p>
+              <p className="text-xs text-ocean-400/60 mt-0.5">Cadastrar, editar medidas e trocar a piscina ativa</p>
+            </div>
+            <span className="text-ocean-400" aria-hidden>›</span>
+          </Link>
         </section>
 
         {/* Sessão */}
