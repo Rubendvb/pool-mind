@@ -5,6 +5,7 @@ import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { useToast } from "@/components/ui/Toast";
 import { addProduct, updateProduct } from "@/app/(app)/produtos/actions";
 import { DosageRulesSection } from "./DosageRulesSection";
+import { catalogForCategory, getCatalogItem } from "@/lib/chemistry/catalog";
 import type { Product, ProductCategory, ProductUnit, DosageEffectType } from "@/types";
 
 const CATEGORIES: { value: ProductCategory; label: string }[] = [
@@ -57,7 +58,29 @@ export function ProductFormButton({ product }: Props) {
   const [showPrice, setShowPrice] = useState(!!(product?.price || product?.package_quantity));
   const [showRules, setShowRules] = useState(false);
   const [category, setCategory] = useState<ProductCategory>(product?.category ?? "other");
+  const [catalogKey, setCatalogKey] = useState(product?.catalog_key ?? "");
+  const [concentration, setConcentration] = useState(product?.concentration?.toString() ?? "");
+  const [unit, setUnit] = useState<ProductUnit>(product?.unit ?? "g");
   const isEdit = !!product;
+  const catalogOptions = catalogForCategory(category);
+  const linkedItem = getCatalogItem(catalogKey);
+
+  function handleCategoryChange(next: ProductCategory) {
+    setCategory(next);
+    // A reference product only makes sense for its own category
+    if (linkedItem && linkedItem.category !== next) setCatalogKey("");
+  }
+
+  function handleCatalogChange(key: string) {
+    setCatalogKey(key);
+    const item = getCatalogItem(key);
+    if (!item) return;
+    setConcentration(String(item.defaultConcentration));
+    // Keep the user's stock unit when the dimension matches (kg ↔ g, L ↔ ml)
+    const isLiquid = item.unit === "ml";
+    const unitIsLiquid = unit === "ml" || unit === "L";
+    if (isLiquid !== unitIsLiquid) setUnit(item.unit);
+  }
 
   function handleOpen() {
     setError(null);
@@ -131,7 +154,7 @@ export function ProductFormButton({ product }: Props) {
                 name="category"
                 required
                 value={category}
-                onChange={(e) => setCategory(e.target.value as ProductCategory)}
+                onChange={(e) => handleCategoryChange(e.target.value as ProductCategory)}
                 className={selectClass}
               >
                 {CATEGORIES.map((c) => (
@@ -143,7 +166,13 @@ export function ProductFormButton({ product }: Props) {
             </div>
             <div className="flex flex-col gap-1">
               <label className={labelClass}>Unidade *</label>
-              <select name="unit" required defaultValue={product?.unit ?? "g"} className={selectClass}>
+              <select
+                name="unit"
+                required
+                value={unit}
+                onChange={(e) => setUnit(e.target.value as ProductUnit)}
+                className={selectClass}
+              >
                 {UNITS.map((u) => (
                   <option key={u} value={u} style={{ background: "#03045e" }}>
                     {u}
@@ -152,6 +181,31 @@ export function ProductFormButton({ product }: Props) {
               </select>
             </div>
           </div>
+
+          {/* Produto de referência (Fase 8) */}
+          {catalogOptions.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <label className={labelClass}>Produto de referência (fórmula exata)</label>
+              <select
+                name="catalog_key"
+                value={catalogKey}
+                onChange={(e) => handleCatalogChange(e.target.value)}
+                className={selectClass}
+              >
+                <option value="" style={{ background: "#03045e" }}>— Nenhum —</option>
+                {catalogOptions.map((item) => (
+                  <option key={item.key} value={item.key} style={{ background: "#03045e" }}>
+                    {item.name} ({item.activeCompound})
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-ocean-400/60 leading-snug">
+                {linkedItem
+                  ? `Concentração = ${linkedItem.concentrationLabel}. Confira no rótulo e ajuste abaixo.`
+                  : "Vincule ao composto do rótulo para o app calcular a dose exata (inclusive de pH)."}
+              </p>
+            </div>
+          )}
 
           {/* Concentração + Quantidade */}
           <div className="grid grid-cols-2 gap-3">
@@ -162,8 +216,9 @@ export function ProductFormButton({ product }: Props) {
                 type="number"
                 min="0"
                 max="100"
-                step="0.1"
-                defaultValue={product?.concentration ?? ""}
+                step="0.01"
+                value={concentration}
+                onChange={(e) => setConcentration(e.target.value)}
                 placeholder="Ex: 90"
                 className={inputClass}
               />

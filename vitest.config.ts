@@ -9,7 +9,8 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: [
-        "src/lib/chemistry.ts",
+        "src/lib/chemistry/**",
+        "src/lib/validation/**",
         "src/lib/finance.ts",
         "src/lib/logger.ts",
         "src/lib/utils/date.ts",

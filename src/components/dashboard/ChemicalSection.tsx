@@ -5,7 +5,7 @@ import { DosageCard } from "./DosageCard";
 import { getMeasurements, getProducts, getDosageRules } from "@/lib/supabase/queries";
 import { buildParameters, calcDosages, overallStatus, isIncomplete } from "@/lib/chemistry";
 import { log } from "@/lib/logger";
-import type { Product, ProductDosageRule, Measurement } from "@/types";
+import type { Product, ProductDosageRule, Measurement, PoolType } from "@/types";
 
 function isLowStock(p: Product): boolean {
   if (p.quantity === null || !p.is_active) return false;
@@ -17,9 +17,10 @@ interface Props {
   poolId: string;
   poolVolume: number;
   poolName: string;
+  poolType: PoolType;
 }
 
-export async function ChemicalSection({ poolId, poolVolume, poolName }: Props) {
+export async function ChemicalSection({ poolId, poolVolume, poolName, poolType }: Props) {
   let measurements: Measurement[] = [];
   let products: Product[] = [];
   let rules: ProductDosageRule[] = [];
@@ -43,9 +44,9 @@ export async function ChemicalSection({ poolId, poolVolume, poolName }: Props) {
   }
 
   const latest = measurements[0] ?? null;
-  const params = latest ? buildParameters(latest) : [];
+  const params = latest ? buildParameters(latest, { poolType }) : [];
   const status = latest ? overallStatus(params) : ("unknown" as const);
-  const dosages = latest && poolVolume > 0 ? calcDosages(latest, poolVolume, products, rules) : [];
+  const dosages = latest && poolVolume > 0 ? calcDosages(latest, poolVolume, products, rules, { poolType }) : [];
   const lowStock = products.filter(isLowStock);
 
   return (

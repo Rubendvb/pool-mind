@@ -1,0 +1,613 @@
+import type {
+  DosageDetails,
+  DosageRecommendation,
+  DosageSource,
+  DosageUsageType,
+  Measurement,
+  PoolType,
+  Product,
+  ProductDosageRule,
+} from "@/types";
+import { getTodayBrazil } from "@/lib/utils/date";
+import {
+  DEFAULT_ITEM,
+  getCatalogItem,
+  type CatalogEffect,
+  type CatalogItem,
+  type LinearItem,
+  type PhItem,
+} from "./catalog";
+import { acidDemand, isCarbonateError, sodaAshDemand } from "./carbonate";
+import { ENGINE_VERSION, TRICHLOR_CYA_PER_PPM_CL } from "./constants";
+import { combinedChlorine } from "./parameters";
+import { resolveRanges, type ResolvedRanges } from "./ranges";
+import { partialDrainPercent, stabilizerWarnings } from "./safety";
+
+// ─── Dosage engine ─────────────────────────────────────────────────────────
+// Source priority for every correction:
+//   1. manufacturer rule (product_dosage_rules)
+//   2. the product's own formula (dosage_reference_*)
+//   3. linked reference product (catalog_key) — exact stoichiometric formula
+//   4. product concentration only (chlorine, alkalinity, hardness, stabiliser)
+//   5. no product → default reference product for that correction
+// Rule: never return a number without a formula and the data it needs. When data is
+// missing, return amount 0 + blockedReason.
+
+/** Names shown when the user has no product of that kind */
+const FALLBACK_NAME: Record<CatalogEffect, string> = {
+  alkalinity_up: "Bicarbonato de Sódio",
+  ph_up: "pH+ (Barrilha)",
+  ph_down: "pH- (Ácido Muriático)",
+  hardness_up: "Cloreto de Cálcio",
+  chlorine: "Triclorado 90%",
+  stabilizer: "Estabilizante (ácido cianúrico)",
+};
+
+const PARAM_LABEL: Record<CatalogEffect, string> = {
+  alkalinity_up: "alcalinidade (ppm)",
+  ph_up: "pH",
+  ph_down: "pH",
+  hardness_up: "dureza (ppm)",
+  chlorine: "cloro livre (ppm)",
+  stabilizer: "estabilizante (ppm)",
+};
+
+const EFFECT_CATEGORY: Record<CatalogEffect, string> = {
+  alkalinity_up: "alkalinity_up",
+  ph_up: "ph_up",
+  ph_down: "ph_down",
+  hardness_up: "hardness_up",
+  chlorine: "chlorine",
+  stabilizer: "stabilizer",
+};
+
+const PH_UNCERTAINTY = "±30% (modelo de equilíbrio simplificado)";
+
+const VOLUME_UNITS = new Set(["ml", "L"]);
+
+interface Outcome {
+  amount: number;
+  unit: string;
+  product: string;
+  productId?: string;
+  ruleName?: string;
+  blockedReason?: string;
+  details?: DosageDetails;
+}
+
+interface Ctx {
+  m: Measurement;
+  volumeLiters: number;
+  volumeM3: number;
+  products: Product[];
+  rules: ProductDosageRule[];
+  today: string;
+  ranges: ResolvedRanges;
+}
+
+function baseDetails(
+  source: DosageSource,
+  formula: string,
+  inputs: DosageDetails["inputs"],
+  ranges: ResolvedRanges,
+  extra: Partial<DosageDetails> = {}
+): DosageDetails {
+  return {
+    formula,
+    source,
+    inputs,
+    assumptions: [],
+    warnings: [],
+    rangesVersion: ranges.version,
+    engineVersion: ENGINE_VERSION,
+    ...extra,
+  };
+}
+
+const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
+
+// ─── Product helpers (kept from the v1 engine) ──────────────────────────────
+
+function findBestProduct(products: Product[], category: string, today: string): Product | undefined {
+  return products.find(
+    (p) =>
+      p.category === category &&
+      p.is_active &&
+      (p.expiration_date === null || p.expiration_date >= today) &&
+      (p.quantity === null || p.quantity > 0)
+  );
+}
+
+function hasCustomDosage(p: Product): boolean {
+  return (
+    p.dosage_reference_amount !== null &&
+    p.dosage_reference_liters !== null &&
+    p.dosage_effect_value !== null &&
+    p.dosage_effect_value > 0
+  );
+}
+
+function findRule(rules: ProductDosageRule[], productId: string, usageType: DosageUsageType) {
+  return rules.find((r) => r.product_id === productId && r.usage_type === usageType && r.is_active);
+}
+
+// ─── Tier 1 & 2 ────────────────────────────────────────────────────────────
+
+function fromRule(rule: ProductDosageRule, p: Product, ctx: Ctx): Outcome {
+  const amount = Math.ceil((ctx.volumeLiters / rule.reference_volume_liters) * rule.amount);
+  return {
+    amount,
+    unit: rule.unit,
+    product: p.name,
+    productId: p.id,
+    ruleName: rule.name,
+    details: baseDetails(
+      "manufacturer_rule",
+      `${rule.amount} ${rule.unit} por ${rule.reference_volume_liters} L × volume`,
+      {
+        [`Regra "${rule.name}"`]: `${rule.amount} ${rule.unit} / ${rule.reference_volume_liters} L`,
+        "Volume (L)": ctx.volumeLiters,
+      },
+      ctx.ranges,
+      { assumptions: ["Regra cadastrada por você a partir do rótulo do fabricante."] }
+    ),
+  };
+}
+
+function fromProductFormula(delta: number, effect: CatalogEffect, p: Product, ctx: Ctx): Outcome {
+  // required = ceil((delta / effect_value) × reference_amount × (volume / reference_liters))
+  // delta rounded to 4 decimals to neutralise floating-point noise from subtraction
+  const cleanDelta = Math.round(delta * 10000) / 10000;
+  const amount = Math.ceil(
+    (cleanDelta / p.dosage_effect_value!) * p.dosage_reference_amount! * (ctx.volumeLiters / p.dosage_reference_liters!)
+  );
+  return {
+    amount,
+    unit: p.unit,
+    product: p.name,
+    productId: p.id,
+    details: baseDetails(
+      "product_formula",
+      `(Δ ÷ ${p.dosage_effect_value}) × ${p.dosage_reference_amount} ${p.unit} × (volume ÷ ${p.dosage_reference_liters} L)`,
+      { [`Δ ${PARAM_LABEL[effect]}`]: round(cleanDelta, 4), "Volume (L)": ctx.volumeLiters },
+      ctx.ranges,
+      { assumptions: ["Fórmula cadastrada por você no produto."] }
+    ),
+  };
+}
+
+// ─── Tier 3–5: reference formulas ───────────────────────────────────────────
+
+interface LinearOpts {
+  item: LinearItem;
+  delta: number;
+  concentration: number;
+  source: DosageSource;
+  productName: string;
+  productId?: string;
+  /** When false, side effects of the specific compound are not attributed (tier 4) */
+  attributeSideEffects: boolean;
+  /** Dose unit override (tier 4: liquid chlorine in ml) */
+  unit?: "g" | "ml";
+}
+
+function linearDose(o: LinearOpts, ctx: Ctx): Outcome {
+  const fraction = o.concentration / 100;
+  const raw = (o.delta * ctx.volumeM3 * o.item.gPerM3PerPpm) / fraction;
+  const unit = o.unit ?? o.item.unit;
+  const effect = o.item.effect;
+
+  const sideEffects: NonNullable<DosageDetails["sideEffects"]> = [];
+  const warnings: string[] = [];
+
+  if (o.attributeSideEffects) {
+    warnings.push(...o.item.warnings);
+    if (o.item.cyaPerPpmCl) {
+      const cyaAdded = o.delta * o.item.cyaPerPpmCl;
+      sideEffects.push({ parameter: "Estabilizante (CYA)", delta: round(cyaAdded, 1), unit: "ppm" });
+      warnings.push(...stabilizerWarnings(o.item, cyaAdded, ctx.m.cya, ctx.ranges.cya.warnMax));
+    }
+    if (o.item.hardnessPerPpmCl) {
+      sideEffects.push({ parameter: "Dureza", delta: round(o.delta * o.item.hardnessPerPpmCl, 1), unit: "ppm" });
+    }
+  } else if (effect === "chlorine") {
+    warnings.push(
+      "Produto sem referência vinculada: efeitos no estabilizante, pH e dureza não foram calculados. Vincule-o a um produto de referência em Produtos."
+    );
+  }
+
+  const assumptions = [
+    unit === "ml"
+      ? `Concentração em % m/v (gramas de ativo por 100 ml): ${o.concentration}%.`
+      : `Concentração/pureza considerada: ${o.concentration}%.`,
+  ];
+  if (effect === "chlorine") {
+    assumptions.push("Não considera a demanda de cloro da água (sol, matéria orgânica): remeça depois.");
+  }
+
+  return {
+    amount: Math.ceil(raw),
+    unit,
+    product: o.productName,
+    productId: o.productId,
+    details: baseDetails(
+      o.source,
+      `${unit === "ml" ? "ml" : "g"} = Δ × volume(m³) × ${round(o.item.gPerM3PerPpm, 3)} ÷ ${round(fraction, 4)}`,
+      {
+        [`Δ ${PARAM_LABEL[effect]}`]: round(o.delta, 2),
+        "Volume (m³)": round(ctx.volumeM3, 2),
+        "Fator (g/m³ por ppm)": round(o.item.gPerM3PerPpm, 3),
+        [`Concentração (${o.item.concentrationLabel})`]: o.concentration,
+      },
+      ctx.ranges,
+      {
+        assumptions,
+        warnings,
+        sideEffects: sideEffects.length ? sideEffects : undefined,
+        ppe: o.attributeSideEffects ? [...o.item.ppe] : undefined,
+        instructions: o.attributeSideEffects ? o.item.instructions : undefined,
+        retestAfterHours: o.item.retestAfterHours,
+      }
+    ),
+  };
+}
+
+interface PhOpts {
+  item: PhItem;
+  concentration: number;
+  source: DosageSource;
+  productName: string;
+  productId?: string;
+  taForCalc: number;
+  taProjected: boolean;
+}
+
+function phDose(o: PhOpts, ctx: Ctx): Outcome {
+  const target = ctx.ranges.targets.ph;
+  const cya = ctx.m.cya ?? 0;
+  const raising = o.item.effect === "ph_up";
+  const result = raising
+    ? sodaAshDemand(ctx.m.ph, target, o.taForCalc, cya)
+    : acidDemand(ctx.m.ph, target, o.taForCalc, cya);
+
+  if (isCarbonateError(result)) {
+    return {
+      amount: 0,
+      unit: o.item.unit,
+      product: o.productName,
+      productId: o.productId,
+      blockedReason:
+        result.error === "LOW_ALKALINITY"
+          ? "Quantidade não calculada: alcalinidade baixa demais para estimar o pH. Corrija a alcalinidade primeiro."
+          : "Quantidade não calculada: valores de medição inválidos.",
+    };
+  }
+
+  const fraction = o.concentration / 100;
+  const mol = result.mmolPerL * ctx.volumeM3; // mmol/L × m³ = mol
+  const grams = (mol * o.item.molarMass) / fraction;
+  const amount = o.item.density ? grams / o.item.density : grams;
+
+  const assumptions = [
+    `Alvo: pH ${target}.`,
+    "Modelo de equilíbrio do carbonato, sistema fechado a 25 °C.",
+    "A aeração (cascatas, hidromassagem) eleva o pH depois da aplicação.",
+    ctx.m.cya === null || ctx.m.cya === undefined
+      ? "Estabilizante (CYA) não medido: considerado 0."
+      : `Inclui o efeito tampão do estabilizante (${ctx.m.cya} ppm).`,
+    `Concentração considerada: ${o.concentration}% (${o.item.concentrationLabel}).`,
+  ];
+  const warnings = [
+    "Aplique cerca de 2/3 da dose, aguarde a recirculação e meça de novo antes de completar.",
+    ...o.item.warnings,
+  ];
+  if (o.taProjected) {
+    warnings.unshift(
+      "Dose calculada com a alcalinidade já corrigida (etapa anterior). Meça o pH de novo depois da etapa 1 antes de aplicar."
+    );
+  }
+
+  return {
+    amount: Math.ceil(amount),
+    unit: o.item.unit,
+    product: o.productName,
+    productId: o.productId,
+    details: baseDetails(
+      o.source,
+      `${raising ? "Na₂CO₃" : "ácido"} (mol) = demanda (mmol/L) × volume(m³); ${o.item.unit} = mol × ${o.item.molarMass} ÷ ${round(fraction, 4)}${o.item.density ? ` ÷ ${o.item.density} g/ml` : ""}`,
+      {
+        "pH atual": ctx.m.ph,
+        "pH alvo": target,
+        [`Alcalinidade usada (ppm)${o.taProjected ? " — projetada" : ""}`]: round(o.taForCalc, 0),
+        "Demanda (mmol/L)": round(result.mmolPerL, 4),
+        "Volume (m³)": round(ctx.volumeM3, 2),
+      },
+      ctx.ranges,
+      {
+        assumptions,
+        warnings,
+        sideEffects: [
+          { parameter: "Alcalinidade", delta: round(result.taAfter - o.taForCalc, 1), unit: "ppm" },
+        ],
+        uncertainty: PH_UNCERTAINTY,
+        ppe: [...o.item.ppe],
+        instructions: o.item.instructions,
+        retestAfterHours: o.item.retestAfterHours,
+      }
+    ),
+  };
+}
+
+// ─── Resolver ──────────────────────────────────────────────────────────────
+
+interface ResolveOpts {
+  effect: CatalogEffect;
+  delta: number;
+  usageType: DosageUsageType;
+  /** pH only */
+  taForCalc?: number;
+  taProjected?: boolean;
+  /** Override the default reference item (e.g. non-stabilised chlorine when CYA is high) */
+  defaultItemKey?: string;
+}
+
+function catalogOutcome(
+  item: CatalogItem,
+  o: ResolveOpts,
+  ctx: Ctx,
+  concentration: number,
+  source: DosageSource,
+  productName: string,
+  productId?: string
+): Outcome {
+  if (item.kind === "ph") {
+    return phDose(
+      {
+        item,
+        concentration,
+        source,
+        productName,
+        productId,
+        taForCalc: o.taForCalc ?? ctx.m.alkalinity,
+        taProjected: o.taProjected ?? false,
+      },
+      ctx
+    );
+  }
+  return linearDose(
+    { item, delta: o.delta, concentration, source, productName, productId, attributeSideEffects: true },
+    ctx
+  );
+}
+
+function unitMismatchWarning(out: Outcome, p: Product): Outcome {
+  if (!out.details || out.blockedReason) return out;
+  const doseIsVolume = VOLUME_UNITS.has(out.unit);
+  const stockIsVolume = VOLUME_UNITS.has(p.unit);
+  if (doseIsVolume !== stockIsVolume) {
+    out.details.warnings.push(
+      `A dose está em ${out.unit}, mas o produto está cadastrado em ${p.unit}. Confira a unidade do produto ou o produto de referência vinculado.`
+    );
+  }
+  return out;
+}
+
+function resolveDose(o: ResolveOpts, ctx: Ctx): Outcome {
+  const p = findBestProduct(ctx.products, EFFECT_CATEGORY[o.effect], ctx.today);
+
+  if (!p) {
+    const item = getCatalogItem(o.defaultItemKey ?? DEFAULT_ITEM[o.effect])!;
+    const name = o.defaultItemKey
+      ? `${item.name} ${item.defaultConcentration}%`
+      : FALLBACK_NAME[o.effect];
+    const out = catalogOutcome(item, o, ctx, item.defaultConcentration, "reference_default", name);
+    out.details?.assumptions.push(
+      "Você não tem um produto deste tipo cadastrado: usado um produto de referência com concentração típica."
+    );
+    return out;
+  }
+
+  const rule = findRule(ctx.rules, p.id, o.usageType);
+  if (rule) return fromRule(rule, p, ctx);
+  if (hasCustomDosage(p)) return fromProductFormula(o.delta, o.effect, p, ctx);
+
+  const linked = getCatalogItem(p.catalog_key);
+  if (linked && linked.effect === o.effect) {
+    const concentration = p.concentration && p.concentration > 0 ? p.concentration : linked.defaultConcentration;
+    const out = catalogOutcome(linked, o, ctx, concentration, "catalog", p.name, p.id);
+    if (!(p.concentration && p.concentration > 0)) {
+      out.details?.assumptions.push(
+        `Concentração não cadastrada no produto: usado o valor típico de ${linked.defaultConcentration}%.`
+      );
+    }
+    return unitMismatchWarning(out, p);
+  }
+
+  // Tier 4: product without reference — only where concentration is enough
+  const blocked = (reason: string): Outcome => ({
+    amount: 0,
+    unit: p.unit,
+    product: p.name,
+    productId: p.id,
+    blockedReason: reason,
+  });
+
+  if (o.effect === "ph_up" || o.effect === "ph_down") {
+    return blocked(
+      "Quantidade não calculada: vincule este produto a um produto de referência (Produtos → editar) ou cadastre a regra de dosagem do rótulo."
+    );
+  }
+
+  const defaultItem = getCatalogItem(DEFAULT_ITEM[o.effect]) as LinearItem;
+  const hasConcentration = p.concentration !== null && p.concentration > 0;
+
+  if (o.effect === "chlorine" && !hasConcentration) {
+    // Chlorine strength ranges from ~10% (liquid) to ~90% (trichlor): never assume it
+    return blocked(
+      "Quantidade não calculada: informe o % de cloro ativo do produto (rótulo) ou vincule-o a um produto de referência."
+    );
+  }
+
+  const isLiquid = VOLUME_UNITS.has(p.unit);
+  const out = linearDose(
+    {
+      item: defaultItem,
+      delta: o.delta,
+      concentration: hasConcentration ? p.concentration! : defaultItem.defaultConcentration,
+      source: "concentration",
+      productName: p.name,
+      productId: p.id,
+      attributeSideEffects: false,
+      unit: o.effect === "chlorine" && isLiquid ? "ml" : "g",
+    },
+    ctx
+  );
+  if (!hasConcentration) {
+    out.details?.assumptions.push(
+      `Pureza não cadastrada: usado o valor típico de ${defaultItem.defaultConcentration}% (${defaultItem.name}).`
+    );
+  }
+  return out;
+}
+
+function toRec(
+  out: Outcome,
+  priority: DosageRecommendation["priority"],
+  group: number
+): DosageRecommendation & { group: number } {
+  return { ...out, action: "add", priority, group };
+}
+
+// ─── Public API ────────────────────────────────────────────────────────────
+
+export function calcDosages(
+  m: Measurement,
+  volumeLiters: number,
+  products: Product[] = [],
+  rules: ProductDosageRule[] = [],
+  opts: { poolType?: PoolType } = {}
+): DosageRecommendation[] {
+  const ranges = resolveRanges({ poolType: opts.poolType, cya: m.cya });
+  const ctx: Ctx = {
+    m,
+    volumeLiters,
+    volumeM3: volumeLiters / 1000,
+    products,
+    rules,
+    today: getTodayBrazil(),
+    ranges,
+  };
+  const recs: (DosageRecommendation & { group: number })[] = [];
+  const reduce = (
+    product: string,
+    note: string,
+    priority: DosageRecommendation["priority"],
+    group: number
+  ) => recs.push({ product, amount: 0, unit: "", action: "reduce", priority, note, group });
+
+  // Step 1 — total alkalinity (buffer) first: the pH dose depends on it
+  let taForPh = m.alkalinity;
+  let taProjected = false;
+  if (m.alkalinity < ranges.alkalinity.min) {
+    const target = ranges.targets.alkalinity;
+    const out = resolveDose(
+      { effect: "alkalinity_up", delta: target - m.alkalinity, usageType: "alkalinity_correction" },
+      ctx
+    );
+    recs.push(toRec(out, "soon", 1));
+    if (!out.blockedReason) {
+      taForPh = target;
+      taProjected = true;
+    }
+  } else if (m.alkalinity > ranges.alkalinity.max) {
+    reduce(
+      "Alcalinidade alta",
+      "Reduza em etapas com redutor de pH e aeração, seguindo o procedimento do fabricante. Meça pH e alcalinidade entre as etapas.",
+      "soon",
+      1
+    );
+  }
+
+  // Step 2 — pH
+  if (m.ph < ranges.ph.min || m.ph > ranges.ph.max) {
+    const raising = m.ph < ranges.ph.min;
+    const delta = raising ? ranges.ph.min - m.ph : m.ph - ranges.ph.max;
+    const out = resolveDose(
+      {
+        effect: raising ? "ph_up" : "ph_down",
+        delta,
+        usageType: "ph_correction",
+        taForCalc: taForPh,
+        taProjected,
+      },
+      ctx
+    );
+    recs.push(toRec(out, delta > 0.4 ? "urgent" : "soon", 2));
+  }
+
+  // Step 3 — sanitiser
+  if (m.chlorine < ranges.chlorine.min) {
+    const isShock = m.chlorine < 0.5;
+    const delta = ranges.chlorine.min - m.chlorine;
+    // Without a product of their own, steer away from stabilised chlorine when CYA is high
+    const trichlorCya = delta * TRICHLOR_CYA_PER_PPM_CL;
+    const cyaTooHigh = m.cya !== null && m.cya !== undefined && m.cya + trichlorCya > ranges.cya.warnMax;
+    const out = resolveDose(
+      {
+        effect: "chlorine",
+        delta,
+        usageType: isShock ? "shock" : "maintenance",
+        defaultItemKey: cyaTooHigh ? "hipoclorito_calcio" : undefined,
+      },
+      ctx
+    );
+    recs.push(toRec(out, isShock ? "urgent" : "soon", 3));
+  } else if (m.chlorine > ranges.chlorine.max) {
+    reduce("Cloro Livre", "Aguardar dissipação natural", m.chlorine > 5 ? "urgent" : "soon", 3);
+  }
+
+  const cc = combinedChlorine(m);
+  if (cc !== null && cc > ranges.combinedChlorine.warnMax) {
+    reduce(
+      "Cloro combinado (cloraminas)",
+      `Cloro combinado em ${cc} mg/L indica cloraminas (cheiro forte, irritação). Aumente a filtração e a ventilação. A supercloração exige cálculo específico: consulte um profissional.`,
+      cc > 1 ? "urgent" : "soon",
+      3
+    );
+  }
+
+  // Step 4 — hardness and stabiliser
+  if (m.hardness !== null && m.hardness > 0 && m.hardness < ranges.hardness.min) {
+    const out = resolveDose(
+      { effect: "hardness_up", delta: ranges.hardness.min - m.hardness, usageType: "custom" },
+      ctx
+    );
+    recs.push(toRec(out, "soon", 4));
+  }
+
+  if (m.cya !== null && m.cya !== undefined) {
+    if (m.cya < ranges.cya.min) {
+      const out = resolveDose(
+        { effect: "stabilizer", delta: ranges.cya.min - m.cya, usageType: "custom" },
+        ctx
+      );
+      recs.push(toRec(out, "soon", 4));
+    } else if (m.cya > ranges.cya.max) {
+      const pct = partialDrainPercent(m.cya, ranges.cya.max);
+      reduce(
+        "Estabilizante (CYA) alto",
+        `Troque cerca de ${pct}% da água (com água sem estabilizante) para voltar a ${ranges.cya.max} ppm. Enquanto isso, mantenha o cloro livre em pelo menos ${ranges.chlorine.min} mg/L.`,
+        m.cya > ranges.cya.warnMax ? "urgent" : "soon",
+        4
+      );
+    }
+  }
+
+  return recs
+    .sort((a, b) => a.group - b.group)
+    .map((r, i) => {
+      const rec: DosageRecommendation & { group?: number } = { ...r, step: i + 1 };
+      delete rec.group;
+      return rec;
+    });
+}

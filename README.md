@@ -76,6 +76,12 @@ supabase/migrations/003_push_subscriptions.sql
 supabase/migrations/004_products.sql
 supabase/migrations/005_product_dosage.sql
 supabase/migrations/006_financial.sql
+supabase/migrations/007_performance_indexes.sql
+supabase/migrations/008_soft_delete.sql
+supabase/migrations/009_product_dosage_rules.sql
+supabase/migrations/010_task_once.sql
+supabase/migrations/011_security_fixes.sql
+supabase/migrations/012_measurements_v2_catalog.sql
 ```
 
 Em seguida, vá em **Authentication → URL Configuration** e adicione às Redirect URLs:

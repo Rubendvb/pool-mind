@@ -27,7 +27,11 @@ describe("measurementSchema", () => {
     const r = parseForm(measurementSchema, form(valid));
     expect(r).toEqual({
       ok: true,
-      data: { ph: 7.4, chlorine: 1.5, alkalinity: 100, hardness: null, notes: null, measured_at: undefined },
+      data: {
+        ph: 7.4, chlorine: 1.5, alkalinity: 100, hardness: null,
+        total_chlorine: null, cya: null, temperature: null,
+        notes: null, measured_at: undefined,
+      },
     });
   });
 
@@ -204,5 +208,40 @@ describe("builders aceitam null (argumentos diretos das actions)", () => {
       productId: UUID, quantityUsed: 1, unit: "g", measurementId: null, notes: null, idempotencyKey: UUID,
     });
     expect(r.ok && r.data.notes).toBeNull();
+  });
+});
+
+describe("Fase 8: campos novos", () => {
+  it("medição aceita cloro total, CYA e temperatura opcionais", () => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ ph: "7.4", chlorine: "1.5", alkalinity: "100", total_chlorine: "1,8", cya: "40", temperature: "27.5" })) fd.set(k, v);
+    const r = parseForm(measurementSchema, fd);
+    expect(r.ok && [r.data.total_chlorine, r.data.cya, r.data.temperature]).toEqual([1.8, 40, 27.5]);
+  });
+
+  it("CYA acima de 500 → erro", () => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ ph: "7.4", chlorine: "1.5", alkalinity: "100", cya: "900" })) fd.set(k, v);
+    expect(parseForm(measurementSchema, fd).ok).toBe(false);
+  });
+
+  it("produto com referência da mesma categoria → ok", () => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ name: "HTH", category: "chlorine", unit: "kg", catalog_key: "hipoclorito_calcio" })) fd.set(k, v);
+    const r = parseForm(productSchema, fd);
+    expect(r.ok && r.data.catalog_key).toBe("hipoclorito_calcio");
+  });
+
+  it("referência de outra categoria → erro", () => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ name: "X", category: "chlorine", unit: "kg", catalog_key: "barrilha" })) fd.set(k, v);
+    const r = parseForm(productSchema, fd);
+    expect(r).toEqual({ ok: false, error: "O produto de referência não corresponde à categoria escolhida" });
+  });
+
+  it("chave de referência inexistente → erro", () => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ name: "X", category: "chlorine", unit: "kg", catalog_key: "cloro_magico" })) fd.set(k, v);
+    expect(parseForm(productSchema, fd).ok).toBe(false);
   });
 });

@@ -24,6 +24,7 @@ export interface Database {
           price: number | null;
           price_unit: string | null;
           package_quantity: number | null;
+          catalog_key: string | null;
           deleted_at: string | null;
         };
         Insert: {
@@ -46,6 +47,7 @@ export interface Database {
           price?: number | null;
           price_unit?: string | null;
           package_quantity?: number | null;
+          catalog_key?: string | null;
         };
         Update: {
           name?: string;
@@ -64,6 +66,7 @@ export interface Database {
           price?: number | null;
           price_unit?: string | null;
           package_quantity?: number | null;
+          catalog_key?: string | null;
           deleted_at?: string | null;
         };
         Relationships: [];
@@ -197,6 +200,9 @@ export interface Database {
           chlorine: number;
           alkalinity: number;
           hardness: number | null;
+          total_chlorine: number | null;
+          cya: number | null;
+          temperature: number | null;
           notes: string | null;
           image_url: string | null;
           measured_at: string;
@@ -209,6 +215,9 @@ export interface Database {
           chlorine: number;
           alkalinity: number;
           hardness?: number | null;
+          total_chlorine?: number | null;
+          cya?: number | null;
+          temperature?: number | null;
           notes?: string | null;
           image_url?: string | null;
           measured_at?: string;
@@ -219,6 +228,9 @@ export interface Database {
           chlorine?: number;
           alkalinity?: number;
           hardness?: number | null;
+          total_chlorine?: number | null;
+          cya?: number | null;
+          temperature?: number | null;
           notes?: string | null;
           image_url?: string | null;
           measured_at?: string;

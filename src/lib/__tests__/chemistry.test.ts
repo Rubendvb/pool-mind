@@ -145,24 +145,26 @@ describe("calcDosages", () => {
   });
 
   describe("correção de pH", () => {
-    it("pH baixo sem produto → recomenda pH+ sem quantidade (bloqueado)", () => {
+    it("pH baixo sem produto → barrilha de referência pelo modelo do carbonato", () => {
       const dosages = calcDosages(makeMeasurement({ ph: 7.0 }), volume);
       const rec = dosages.find((d) => d.product === "pH+ (Barrilha)");
       expect(rec).toBeDefined();
       expect(rec?.action).toBe("add");
-      expect(rec?.amount).toBe(0);
-      expect(rec?.blockedReason).toBeDefined();
+      expect(rec?.amount).toBeGreaterThan(0);
+      expect(rec?.blockedReason).toBeUndefined();
       expect(rec?.unit).toBe("g");
+      expect(rec?.details?.source).toBe("reference_default");
+      expect(rec?.details?.uncertainty).toBeDefined();
     });
 
-    it("pH alto sem produto → bloqueado (sem regra linear genérica)", () => {
+    it("pH alto sem produto → ácido muriático de referência em ml", () => {
       const rec = calcDosages(makeMeasurement({ ph: 8.0 }), volume)
         .find((d) => d.product === "pH- (Ácido Muriático)");
-      expect(rec?.amount).toBe(0);
-      expect(rec?.blockedReason).toBeDefined();
+      expect(rec?.amount).toBeGreaterThan(0);
+      expect(rec?.unit).toBe("ml");
     });
 
-    it("pH+ com produto só com concentração (sem regra/fórmula) → continua bloqueado", () => {
+    it("produto de pH sem referência, regra ou fórmula → bloqueado", () => {
       const product = makeProduct({ name: "Barrilha", category: "ph_up", concentration: 99 });
       const rec = calcDosages(makeMeasurement({ ph: 7.0 }), volume, [product])
         .find((d) => d.product === "Barrilha");
@@ -368,14 +370,12 @@ describe("calcDosages", () => {
       expect(rec?.amount).toBe(12);
     });
 
-    it("produto sem fórmula e sem concentração usa quantidade genérica", () => {
+    it("cloro sem concentração nem referência → bloqueado (força varia de 10% a 90%)", () => {
       const product = makeProduct({ name: "Cloro sem config", category: "chlorine" });
-      const m = makeMeasurement({ chlorine: 0.5 });
-      const generic = calcDosages(m, 10000);
-      const withProduct = calcDosages(m, 10000, [product]);
-      const recGeneric = generic.find((d) => d.product === "Triclorado 90%")!;
-      const recProduct = withProduct.find((d) => d.product === "Cloro sem config")!;
-      expect(recProduct.amount).toBe(recGeneric.amount);
+      const rec = calcDosages(makeMeasurement({ chlorine: 0.5 }), 10000, [product])
+        .find((d) => d.product === "Cloro sem config")!;
+      expect(rec.amount).toBe(0);
+      expect(rec.blockedReason).toMatch(/cloro ativo/);
     });
   });
 });
@@ -398,23 +398,24 @@ describe("fórmulas estequiométricas dos fallbacks", () => {
     expect(rec?.amount).toBe(16);
   });
 
-  it("alcalinidade: 60 → 100 ppm em 40 m³ → 40 × 40 × 1,68 = 2688 g", () => {
+  it("alcalinidade: 60 → 100 ppm em 40 m³, bicarbonato 99% → 40 × 40 × 1,679 ÷ 0,99 = 2714 g", () => {
     const rec = calcDosages(makeMeasurement({ alkalinity: 60 }), 40000)
       .find((d) => d.product === "Bicarbonato de Sódio");
-    expect(rec?.amount).toBe(2688);
+    expect(rec?.amount).toBe(2714);
   });
 
-  it("dureza: 150 → 200 ppm em 10 m³ → 50 × 10 × 1,11 = 555 g", () => {
+  it("dureza: 150 → 200 ppm em 10 m³, CaCl₂ 94% → 50 × 10 × 1,109 ÷ 0,94 = 590 g", () => {
     const rec = calcDosages(makeMeasurement({ hardness: 150 }), 10000)
       .find((d) => d.product === "Cloreto de Cálcio");
-    expect(rec?.amount).toBe(555);
+    expect(rec?.amount).toBe(590);
   });
 
-  it("produto com concentração 0 não causa divisão por zero (usa a fórmula de referência)", () => {
+  it("produto de cloro com concentração 0 → bloqueado, sem divisão por zero", () => {
     const product = makeProduct({ name: "Cloro zero", concentration: 0 });
     const rec = calcDosages(makeMeasurement({ chlorine: 0 }), 10000, [product])
       .find((d) => d.product === "Cloro zero");
-    expect(rec?.amount).toBe(12);
+    expect(rec?.amount).toBe(0);
+    expect(rec?.blockedReason).toBeDefined();
   });
 });
 

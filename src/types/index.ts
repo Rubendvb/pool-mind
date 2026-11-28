@@ -18,6 +18,8 @@ export interface ChemicalParameter {
   unit: string;
   ideal: { min: number; max: number };
   status: ParameterStatus;
+  /** Informative only (e.g. temperature): no ideal range/status shown */
+  informational?: boolean;
 }
 
 export interface Measurement {
@@ -28,6 +30,9 @@ export interface Measurement {
   chlorine: number; // cloro livre (mg/L)
   alkalinity: number; // alcalinidade total (ppm)
   hardness: number | null; // dureza (mg/L) — opcional
+  total_chlorine?: number | null; // cloro total (mg/L) — opcional; combinado = total − livre
+  cya?: number | null; // ácido cianúrico / estabilizante (ppm) — opcional
+  temperature?: number | null; // °C — opcional, informativo
   notes?: string | null;
   image_url?: string | null;
 }
@@ -88,6 +93,8 @@ export interface Product {
   price: number | null;            // package price in BRL
   price_unit: ProductUnit | null;  // unit of package_quantity
   package_quantity: number | null; // quantity per package in price_unit
+  // Phase 8: link to a reference product with an exact stoichiometric formula
+  catalog_key?: string | null;
 }
 
 export interface DosageRecommendation {
@@ -101,6 +108,34 @@ export interface DosageRecommendation {
   // Set when no validated formula/data exists to compute a number (amount is 0).
   // The UI must show this instead of a quantity.
   blockedReason?: string;
+  /** Text shown for "reduce" actions (e.g. partial water replacement) */
+  note?: string;
+  /** Order of application: 1 = alkalinity, 2 = pH, 3 = chlorine, 4 = hardness/CYA */
+  step?: number;
+  /** How the number was obtained — shown under "Ver cálculo" */
+  details?: DosageDetails;
+}
+
+export type DosageSource =
+  | "manufacturer_rule"
+  | "product_formula"
+  | "catalog"
+  | "concentration"
+  | "reference_default";
+
+export interface DosageDetails {
+  formula: string;
+  source: DosageSource;
+  inputs: Record<string, string | number>;
+  assumptions: string[];
+  warnings: string[];
+  sideEffects?: { parameter: string; delta: number; unit: string }[];
+  uncertainty?: string;
+  ppe?: string[];
+  instructions?: string;
+  retestAfterHours?: number;
+  rangesVersion: string;
+  engineVersion: string;
 }
 
 export type DosageUsageType =

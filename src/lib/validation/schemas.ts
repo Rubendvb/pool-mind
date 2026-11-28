@@ -9,6 +9,7 @@ import {
   requiredText,
   UNITS,
 } from "./common";
+import { CATALOG_KEYS, getCatalogItem } from "@/lib/chemistry/catalog";
 
 // Enum values mirror the CHECK constraints in supabase/migrations and the unions in src/types.
 export const POOL_TYPES = ["vinil", "fibra", "alvenaria"] as const;
@@ -63,6 +64,9 @@ export const measurementSchema = z.object({
   chlorine: requiredNumber("Cloro livre", { min: 0, max: 20 }),
   alkalinity: requiredNumber("Alcalinidade", { min: 0, max: 1000, integer: true }),
   hardness: optionalNumber("Dureza", { min: 0, max: 2000, integer: true }),
+  total_chlorine: optionalNumber("Cloro total", { min: 0, max: 20 }),
+  cya: optionalNumber("Estabilizante (CYA)", { min: 0, max: 500, integer: true }),
+  temperature: optionalNumber("Temperatura", { min: -5, max: 50 }),
   notes: optionalText("Observações", 1000),
   measured_at: measuredAt,
 });
@@ -90,6 +94,7 @@ export const productSchema = z
     price: optionalNumber("Preço", { min: 0 }),
     price_unit: optionalEnum(UNITS, "Unidade da embalagem"),
     package_quantity: optionalNumber("Quantidade da embalagem", { positive: true }),
+    catalog_key: optionalEnum(CATALOG_KEYS, "Produto de referência"),
   })
   // The custom dosage formula only works with all three values; a partial
   // formula would be silently ignored by calcDosages.
@@ -100,7 +105,11 @@ export const productSchema = z
       return filled === 0 || filled === 3;
     },
     { error: "Fórmula de dosagem incompleta: preencha quantidade, volume de referência e efeito" }
-  );
+  )
+  // A reference product must match the product's category (e.g. no chlorine linked to bicarbonate)
+  .refine((p) => p.catalog_key === null || getCatalogItem(p.catalog_key)?.category === p.category, {
+    error: "O produto de referência não corresponde à categoria escolhida",
+  });
 
 export const dosageRuleSchema = z.object({
   name: requiredText("Nome da regra", 80),

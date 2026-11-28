@@ -4,6 +4,7 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { editMeasurement } from "@/app/(app)/medicoes/actions";
 import type { Measurement } from "@/types";
+import { AdvancedMeasurementFields } from "./AdvancedMeasurementFields";
 
 interface Props {
   measurement: Measurement;
@@ -95,6 +96,7 @@ export function EditMeasurementButton({ measurement }: Props) {
             ))}
           </div>
 
+          <AdvancedMeasurementFields measurement={measurement} />
           <div className="flex flex-col gap-1">
             <label className="text-xs text-ocean-400 font-medium">Observações (opcional)</label>
             <input

@@ -78,12 +78,12 @@ src/
 │       └── NewTaskButton.tsx       # Client Component — abre Modal com formulário
 │
 ├── lib/
-│   ├── chemistry.ts                # buildParameters(), calcDosages(), overallStatus()
+│   ├── chemistry/                  # Motor químico v2 (ver seção "Motor Químico v2")
 │   ├── mocks.ts                    # Dados falsos (não usados em produção, úteis para testes)
 │   └── supabase/
 │       ├── client.ts               # createBrowserClient — uso em Client Components
 │       ├── server.ts               # createServerClient com cookies — uso em Server Components
-│       ├── queries.ts              # getPool, getMeasurements, getTasks (com React cache())
+│       ├── queries/                # Leituras por domínio + index.ts (com React cache())
 │       └── types.ts                # Tipos TypeScript do schema (Database)
 │
 └── types/
@@ -112,26 +112,32 @@ Todas as tabelas têm RLS ativo. Cada usuário só acessa os próprios dados.
 `trg_advance_task_due` — ao marcar uma tarefa como `concluida`, recalcula `next_due` e redefine `status = 'pendente'` automaticamente.
 
 ### Migrations
-- `supabase/migrations/001_initial_schema.sql` — schema completo + RLS + trigger
-- `supabase/migrations/002_hardness_nullable.sql` — torna `hardness` nullable
+Aplicadas pelo SQL Editor do Supabase, em ordem (lista completa no README). Destaques:
+- `001_initial_schema.sql` — schema + RLS + trigger
+- `011_security_fixes.sql` — RPC `apply_product_usage` segura, idempotência, log append-only
+- `012_measurements_v2_catalog.sql` — `measurements.total_chlorine/cya/temperature`, `products.catalog_key`
 
 ---
 
-## Lógica Química (`src/lib/chemistry.ts`)
+## Motor Químico v2 (`src/lib/chemistry/`)
 
-Faixas ideais:
-- pH: 7.2 – 7.6
-- Cloro livre: 1.0 – 3.0 mg/L
-- Alcalinidade: 80 – 120 mg/L
-- Dureza: 200 – 400 mg/L
+Importado como `@/lib/chemistry`. Módulos:
+- `constants.ts` — massas molares e fatores estequiométricos (derivação em comentário)
+- `catalog.ts` — produtos de referência com fórmula exata (bicarbonato, barrilha, ácido muriático, bissulfato, cloreto de cálcio, tricloro, dicloro, hipocloritos, ácido cianúrico); `products.catalog_key` vincula o produto do usuário
+- `carbonate.ts` — modelo de equilíbrio do carbonato para dose de pH (depende da alcalinidade e do CYA)
+- `ranges.ts` — faixas de referência versionadas (`RANGES_VERSION`); dureza por revestimento, cloro mínimo = 7,5% do CYA
+- `parameters.ts` — `buildParameters(m, { poolType })`, `overallStatus`, `isIncomplete`
+- `dosage.ts` — `calcDosages(m, volume, products, rules, { poolType })`
+- `safety.ts` — alertas de CYA, troca parcial de água
 
-Status por parâmetro: `ok` / `warning` (±25% da faixa) / `danger` / `unknown` (valor null).
+Prioridade de fonte da dose: regra do fabricante → fórmula do produto → produto de referência vinculado → concentração do produto → produto de referência padrão.
 
-Dosagens calculadas por volume da piscina:
-- pH baixo → pH+ (Barrilha) em gramas
-- pH alto → pH- (Ácido Muriático) em ml
-- Cloro baixo → Triclorado 90% em gramas
-- Alcalinidade baixa → Bicarbonato de Sódio em gramas
+Etapas: alcalinidade (1) → pH (2, calculado com a TA projetada) → cloro (3) → dureza/CYA (4). Cada recomendação traz `step` e `details` (fórmula, entradas, premissas, alertas, EPI, incerteza, versões).
+
+**Regras:**
+- Nunca devolver quantidade sem fórmula e dados suficientes: retornar `amount: 0` + `blockedReason` (ex.: cloro sem % de cloro ativo; produto de pH sem referência/regra; alcalinidade baixa demais para o modelo de pH).
+- Valores de pureza padrão, faixas, limites de CYA e o modelo de pH são **referência — validar**. A estequiometria é exata.
+- CYA nunca bloqueia: só alerta e sugere cloro não estabilizado.
 
 ---
 
@@ -175,8 +181,8 @@ Fase 7 ✅ concluída (requer aplicar a migration `011_security_fixes.sql`):
 - Fallbacks químicos estequiométricos; pH sem regra/fórmula do produto → `blockedReason`
 - Zod em todas as Server Actions; `queries.ts` separado por domínio
 
-Próxima: Fase 8 — Motor químico v2.
+Fase 8 ✅ concluída (requer aplicar a migration `012_measurements_v2_catalog.sql`): motor químico v2 com catálogo de referência — ver seção acima.
 
-**Regra do motor químico:** nunca devolver quantidade sem fórmula validada ou dado técnico do produto. Na falta, retornar `amount: 0` + `blockedReason`.
+Próxima: Fase 9 — Piscina completa + múltiplas piscinas.
 
-> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}` e as migrations 003–010.
+> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/` e `lib/supabase/queries/`.

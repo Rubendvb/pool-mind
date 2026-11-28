@@ -2,6 +2,7 @@
 import { useState, useMemo } from "react";
 import { calcDosages } from "@/lib/chemistry";
 import type { Pool, Product, DosageRecommendation, Measurement } from "@/types";
+import { DosageDetailsView, DosageWarnings } from "@/components/dashboard/DosageDetailsView";
 
 interface Props {
   pool: Pool | null;
@@ -59,6 +60,7 @@ export function DosageSandbox({ pool, products }: Props) {
   const [chlorine, setChlorine] = useState("1.5");
   const [alkalinity, setAlkalinity] = useState("100");
   const [hardness, setHardness] = useState("250");
+  const [cya, setCya] = useState("");
 
   const recs = useMemo((): DosageRecommendation[] => {
     const vol = parseFloat(volume);
@@ -66,6 +68,7 @@ export function DosageSandbox({ pool, products }: Props) {
     const clVal = parseFloat(chlorine);
     const alkVal = parseFloat(alkalinity);
     const hardVal = parseFloat(hardness);
+    const cyaVal = parseFloat(cya);
 
     if (isNaN(vol) || vol <= 0 || isNaN(phVal) || isNaN(clVal) || isNaN(alkVal)) return [];
 
@@ -77,10 +80,11 @@ export function DosageSandbox({ pool, products }: Props) {
       chlorine: clVal,
       alkalinity: alkVal,
       hardness: isNaN(hardVal) ? null : hardVal,
+      cya: isNaN(cyaVal) ? null : cyaVal,
     };
 
-    return calcDosages(mock, vol, products);
-  }, [volume, ph, chlorine, alkalinity, hardness, pool, products]);
+    return calcDosages(mock, vol, products, [], { poolType: pool?.type });
+  }, [volume, ph, chlorine, alkalinity, hardness, cya, pool, products]);
 
   function reset() {
     setVolume(pool?.volume.toString() ?? "10000");
@@ -88,6 +92,7 @@ export function DosageSandbox({ pool, products }: Props) {
     setChlorine("1.5");
     setAlkalinity("100");
     setHardness("250");
+    setCya("");
   }
 
   return (
@@ -146,6 +151,14 @@ export function DosageSandbox({ pool, products }: Props) {
             step="1"
             unit="ppm"
           />
+          <NumInput
+            label="Estabilizante (opcional)"
+            value={cya}
+            onChange={setCya}
+            placeholder="30 – 50"
+            step="1"
+            unit="ppm"
+          />
         </div>
         <button
           onClick={reset}
@@ -168,35 +181,46 @@ export function DosageSandbox({ pool, products }: Props) {
           </div>
         ) : (
           recs.map((d, i) => (
-            <div key={i} className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-lg flex-shrink-0">
-                  {d.action === "add" ? "➕" : "🔽"}
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-white truncate">{d.product}</p>
-                  {d.action === "add" && d.amount > 0 && (
-                    <p className="text-xs text-ocean-400">
-                      {d.amount} {d.unit}
-                    </p>
-                  )}
-                  {d.action === "add" && d.blockedReason && (
-                    <p className="text-xs text-status-warning whitespace-normal">
-                      ⚠️ {d.blockedReason}
-                    </p>
-                  )}
-                  {d.action === "reduce" && (
-                    <p className="text-xs text-ocean-400">Aguardar dissipação natural</p>
-                  )}
+            <div key={i} className="flex flex-col gap-1 border-t border-white/5 pt-3 first:border-t-0 first:pt-0">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2 min-w-0">
+                  <span className="text-lg flex-shrink-0">
+                    {d.action === "add" ? "➕" : "🔽"}
+                  </span>
+                  <div className="min-w-0">
+                    {d.step !== undefined && (
+                      <p className="text-[10px] font-semibold text-ocean-400 uppercase tracking-wider">
+                        Etapa {d.step}
+                      </p>
+                    )}
+                    <p className="text-sm font-medium text-white truncate">{d.product}</p>
+                    {d.action === "add" && d.amount > 0 && (
+                      <p className="text-xs text-ocean-400">
+                        {d.amount.toLocaleString("pt-BR")} {d.unit}
+                      </p>
+                    )}
+                    {d.action === "add" && d.blockedReason && (
+                      <p className="text-xs text-status-warning whitespace-normal">
+                        ⚠️ {d.blockedReason}
+                      </p>
+                    )}
+                    {d.action === "reduce" && (
+                      <p className="text-xs text-ocean-400">{d.note ?? "Aguardar dissipação natural"}</p>
+                    )}
+                  </div>
                 </div>
+                <span
+                  className={`text-xs font-semibold px-2 py-0.5 rounded-full border flex-shrink-0 ${
+                    priorityBadge[d.priority]
+                  }`}
+                >
+                  {d.priority === "urgent" ? "Urgente" : "Em breve"}
+                </span>
               </div>
-              <span
-                className={`text-xs font-semibold px-2 py-0.5 rounded-full border flex-shrink-0 ${
-                  priorityBadge[d.priority]
-                }`}
-              >
-                {d.priority === "urgent" ? "Urgente" : "Em breve"}
-              </span>
+              <div className="pl-7">
+                <DosageWarnings details={d.details} />
+                <DosageDetailsView details={d.details} />
+              </div>
             </div>
           ))
         )}

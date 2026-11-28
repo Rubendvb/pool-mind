@@ -60,7 +60,7 @@ export default async function MedicoesPage({
         )}
 
         {measurements.map((m, i) => {
-          const params = buildParameters(m);
+          const params = buildParameters(m, { poolType: pool.type });
           const status = overallStatus(params);
           const date = new Date(m.measured_at).toLocaleDateString("pt-BR", {
             day: "2-digit",

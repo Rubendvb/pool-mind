@@ -31,7 +31,7 @@ export default async function DashboardPage() {
         <VolumeEditor poolId={pool.id} volume={pool.volume} />
         {/* Measurements e Tasks carregam em paralelo via Suspense */}
         <Suspense fallback={<><Skeleton className="h-20" /><div className="grid grid-cols-2 gap-3"><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div><Skeleton className="h-24" /></>}>
-          <ChemicalSection poolId={pool.id} poolVolume={pool.volume} poolName={pool.name} />
+          <ChemicalSection poolId={pool.id} poolVolume={pool.volume} poolName={pool.name} poolType={pool.type} />
         </Suspense>
         <Suspense fallback={<Skeleton className="h-36" />}>
           <TasksPreview />

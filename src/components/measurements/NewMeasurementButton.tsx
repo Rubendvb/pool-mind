@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { addMeasurement } from "@/app/(app)/medicoes/actions";
+import { AdvancedMeasurementFields } from "./AdvancedMeasurementFields";
 
 interface Props {
   poolId: string;
@@ -104,6 +105,7 @@ export function NewMeasurementButton({ poolId, poolVolume }: Props) {
               </div>
             ))}
           </div>
+          <AdvancedMeasurementFields />
           <div className="flex flex-col gap-1">
             <label className="text-xs text-ocean-400 font-medium">Observações (opcional)</label>
             <input

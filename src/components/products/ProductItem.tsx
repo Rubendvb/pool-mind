@@ -3,6 +3,7 @@ import { ProductFormButton } from "./ProductFormButton";
 import { DeleteProductButton } from "./DeleteProductButton";
 import { ToggleProductButton } from "./ToggleProductButton";
 import { calcStockValue, formatCurrency } from "@/lib/finance";
+import { getCatalogItem } from "@/lib/chemistry/catalog";
 
 const CATEGORY_LABELS: Record<ProductCategory, string> = {
   chlorine: "Cloro",
@@ -78,6 +79,14 @@ export function ProductItem({ product }: { product: Product }) {
           <span className="text-xs text-ocean-400">{categoryLabel}</span>
           {product.concentration !== null && (
             <span className="text-xs text-ocean-400">{product.concentration}%</span>
+          )}
+          {getCatalogItem(product.catalog_key) && (
+            <span
+              title={`Vinculado a: ${getCatalogItem(product.catalog_key)!.name}`}
+              className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-status-ok/30 bg-status-ok/10 text-status-ok"
+            >
+              ✓ fórmula exata
+            </span>
           )}
           {product.quantity !== null && (
             <span className="text-xs text-ocean-300 font-medium">
