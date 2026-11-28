@@ -4,3 +4,4 @@ export { getPool, getPools, ACTIVE_POOL_COOKIE } from "./pools";
 export { getMeasurements, getPhotoUrls } from "./measurements";
 export { getProducts, getDosageRules, getApplications } from "./products";
 export { getTasks } from "./tasks";
+export { getActivePlan, getCarryOverSteps, getPlan, getPlanHistory, getCyaApplications, getLastCyaMeasurement } from "./treatment";

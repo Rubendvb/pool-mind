@@ -209,6 +209,9 @@ export function PoolForm({ pool, redirectTo = "/" }: Props) {
             <Field label="Profundidade mínima" name="depth_min_m" value={depthMin} onChange={setDepthMin} unit="m" placeholder="1.0" />
             <Field label="Profundidade máxima" name="depth_max_m" value={depthMax} onChange={setDepthMax} unit="m" placeholder="1.8" />
           </div>
+          <p className="text-[11px] text-ocean-400/60 -mt-1">
+            Piscina com fundo nivelado (sem parte rasa)? Preencha só uma das profundidades e deixe a outra em branco ou 0.
+          </p>
           <div className="flex flex-col gap-1">
             <Field
               label="Ajuste de volume (opcional)"

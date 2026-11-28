@@ -123,21 +123,21 @@ Legenda: ✅ existe · 🟡 parcial · ❌ não existe
 | Gráficos de histórico | ✅ | `/insights` (`ParameterChart`) |
 | Faixas configuráveis por revestimento/sanitização/CYA | ❌ | `IDEALS` hardcoded (`chemistry.ts:12`) |
 | Faixas com fonte, versão, data de revisão | ❌ | — |
-| Ordem de correção (TA → pH → cloro) | ❌ | Recomenda tudo ao mesmo tempo |
+| Ordem de correção (TA → pH → cloro) | ✅ | Fase 8 (etapas) + Fase 10 (plano com liberação por intervalo e remedição) |
 | Ficha técnica estruturada de produto | 🟡 | `products` tem concentração e fórmula custom; faltam composição, CYA, EPI, diluição, intervalos |
 | Dosagem por regras do fabricante | ✅ | `product_dosage_rules` (prioridade 1) |
 | Retorno com fórmula, premissas, incerteza, alertas | ❌ | Retorna só `amount`/`unit` |
 | Bloqueio por dados insuficientes | ❌ | Fallback genérico sempre entrega número |
 | Segurança química (incompatibilidades, EPI, diluição) | ❌ | — |
-| Controle de CYA | ❌ | Tricloro é o fallback padrão e acumula CYA sem rastreio |
-| Temporizadores e intervalos por produto | ❌ | — |
+| Controle de CYA | ✅ | Fase 8 (alertas) + Fase 10 (CYA estimado pelas aplicações desde a última medição) |
+| Temporizadores e intervalos por produto | 🟡 | Fase 10: intervalo do catálogo (`retestAfterHours`), padrão de 2 h sem fonte, mínimo de 4 h entre ácido e cloro (referência — validar) |
 
 ### 3.4 Módulos C e D — diagnóstico e operação física
 
 | Requisito | Status | Situação atual / gap |
 |---|---|---|
-| Árvore de diagnóstico (verde, turva/metais, cloraminas, oleosidade) | ❌ | ROADMAP previa "IA explica", mas a spec exige regras determinísticas |
-| Confiança provável × confirmado | ❌ | — |
+| Árvore de diagnóstico (verde, turva/metais, cloraminas, oleosidade) | ✅ | Fase 10: `src/lib/diagnosis/` (árvores declarativas + interpretador puro) e `/diagnostico` |
+| Confiança provável × confirmado | ✅ | Fase 10: "confirmado" só com medição < 24 h que comprove a causa |
 | Válvula seletora educativa (6 posições + alerta) | ❌ | — |
 | Pressão do manômetro, retrolavagem, alertas | ❌ | Dá para criar uma tarefa manual "retrolavar" |
 
@@ -421,13 +421,12 @@ Aviso legal fixo (dashboard, resultado, plano e PDF): *"As recomendações são 
 | Migration | Conteúdo |
 |---|---|
 | `011_security_fixes` | Corrige `apply_product_usage` (bug #3), `idempotency_key`, remove UPDATE/DELETE de `product_applications` |
-| `012_pool_geometry` | `pools`: `shape`, `length_m`, `width_m`, `diameter_m`, `depth_min_m`, `depth_max_m`, `surface_area_m2`, `lining`, `usage_type`, `sanitizer_system`, `installed_at`, `volume_source (calculated\|manual)`; `pool_volume_components` |
-| `013_measurements_v2` | `total_chlorine`, `combined_chlorine` (gerada), `cya`, `temperature_c`, `salinity`, `tds`, `method`, `device`, `measured_by`; `measurement_attachments` + bucket `measurement-photos` |
-| `014_chemical_catalog` | `chemical_products`, `chemical_product_compositions`, `chemical_compatibility_rules`, `reference_ranges`; `products.catalog_product_id` |
-| `015_correction_plans` | `correction_plans`, `correction_steps`; `product_applications.pool_id`, `.step_id`, `.engine_version` |
-| `016_equipment` | `pool_equipment`, `filter_pressure_logs`, `backwash_logs`, `pump_runtime_logs` |
-| `017_multitenancy` | `organizations`, `memberships`, `pool_shares`, `invitations`; `organization_id` nas tabelas de domínio; policies reescritas |
-| `018_field_service` | `clients`, `properties`, `service_visits`, `visit_photos`, `inventory_lots`, `inventory_movements`, `budgets`, `budget_items`, `notifications`, `audit_log` |
+| `012_measurements_v2_catalog` ✅ | `measurements.total_chlorine`, `cya`, `temperature`; `products.catalog_key` (catálogo de referência em código, `src/lib/chemistry/catalog.ts`) |
+| `013_pool_geometry_photos` ✅ | Geometria em `pools`, revestimentos novos, bucket privado `measurement-photos` |
+| `014_treatment_plans` ✅ | `treatment_plans` (1 ativo por piscina), `treatment_steps` (snapshot da recomendação + execução); aplicação de etapa usa `apply_product_usage` com `idempotency_key = step.id` |
+| `015_equipment` | `pool_equipment`, `filter_pressure_logs`, `backwash_logs`, `pump_runtime_logs` |
+| `016_multitenancy` | `organizations`, `memberships`, `pool_shares`, `invitations`; `organization_id` nas tabelas de domínio; policies reescritas |
+| `017_field_service` | `clients`, `properties`, `service_visits`, `visit_photos`, `inventory_lots`, `inventory_movements`, `budgets`, `budget_items`, `notifications`, `audit_log` |
 
 ### 7.3 Diagrama ER (alvo)
 
@@ -679,10 +678,10 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 |---|---|---|---|---|
 | **7 — Correções e segurança** | Bugs #1–#10; migration 011; testes de `volume.ts`; Zod nas actions; `queries.ts` por domínio; atualizar `CLAUDE.md` | — | Baixa | Nenhum relevante |
 | **8 — Motor químico v2** | Seção 5; migrations 013–014; UI com fórmula, premissas e bloqueio; aviso legal | 7 | **Alta** | Constantes sem validação técnica; catálogo de produtos exige curadoria |
-| **9 — Piscina completa + multi-piscina** | Migration 012; seletor de piscina (cookie `pool_id`); Detalhes da Piscina; fotos nas medições; onboarding | 7 | Média | Refatorar todo uso de `getPool()` |
-| **10 — Plano de tratamento + diagnóstico** | Migration 015; stepper com temporizadores; `src/lib/diagnosis/`; controle de CYA | 8 | Alta | Árvores sem validação de especialista |
-| **11 — Equipamentos e hidráulica** | Migration 016; calculadora de filtração; válvula seletora; pressão e retrolavagem; tarefas ligadas a equipamentos | 9 | Média | — |
-| **12 — Multi-tenant + compartilhamento** | Migration 017; papéis; convites; compartilhamento familiar; testes pgTAP | 9 | Alta | Reescrita de policies; regressão de acesso |
+| **9 — Piscina completa + multi-piscina** ✅ | Migration 013; seletor de piscina (cookie `pool_id`); Detalhes da Piscina; fotos nas medições; onboarding | 7 | Média | Refatorar todo uso de `getPool()` |
+| **10 — Plano de tratamento + diagnóstico** ✅ | Migration 014; stepper com temporizadores; `src/lib/diagnosis/`; controle de CYA | 8 | Alta | Árvores sem validação de especialista |
+| **11 — Equipamentos e hidráulica** | Migration 015; calculadora de filtração; válvula seletora; pressão e retrolavagem; tarefas ligadas a equipamentos | 9 | Média | — |
+| **12 — Multi-tenant + compartilhamento** | Migration 016; papéis; convites; compartilhamento familiar; testes pgTAP | 9 | Alta | Reescrita de policies; regressão de acesso |
 | **13 — B2B campo** | CRM, propriedades, agenda, atendimento offline, PDF, WhatsApp | 12 | Alta | Offline/sincronização |
 | **14 — ERP** | Lotes, movimentações, custo da visita, orçamentos, rentabilidade, equipe | 13 | Alta | — |
 | **15 — Inteligência** | IA explicando o resultado do motor (nunca calculando), tendências, previsão de esgotamento, OCR de fita, clima | 10 | Média | Alucinação: sempre mostrar os números do motor, não os da IA |

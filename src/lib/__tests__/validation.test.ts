@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { parse, parseForm } from "../validation/common";
 import {
   applicationSchema,
+  completeStepSchema,
   poolSchema,
   dosageRuleSchema,
   measurementSchema,
@@ -106,6 +107,30 @@ describe("poolSchema", () => {
   it("nome só com espaços → erro", () => {
     const r = parseForm(poolSchema, form({ name: "   ", volume: "30000", type: "vinil" }));
     expect(r).toEqual({ ok: false, error: "Nome da piscina é obrigatório" });
+  });
+
+  it("fundo nivelado: profundidade mínima 0 é aceita e vira null (2,71 × 1,56 × 0,60 → 2.537 L)", () => {
+    const r = parseForm(poolSchema, form({
+      name: "Pequena", type: "fibra", shape: "rectangular",
+      length_m: "2,71", width_m: "1,56", depth_min_m: "0", depth_max_m: "0,60",
+    }));
+    expect(r).toMatchObject({ ok: true, data: { depth_min_m: null, depth_max_m: 0.6, volume: 2537 } });
+  });
+
+  it("fundo nivelado: só a profundidade mínima também funciona", () => {
+    const r = parseForm(poolSchema, form({
+      name: "Pequena", type: "fibra", shape: "rectangular",
+      length_m: "2.71", width_m: "1.56", depth_min_m: "0.6", depth_max_m: "",
+    }));
+    expect(r).toMatchObject({ ok: true, data: { volume: 2537 } });
+  });
+
+  it("profundidade negativa → erro; as duas em 0 → pede uma profundidade", () => {
+    const base = { name: "P", type: "fibra", shape: "rectangular", length_m: "3", width_m: "2" };
+    expect(parseForm(poolSchema, form({ ...base, depth_min_m: "-1", depth_max_m: "1" })).ok).toBe(false);
+    const r = parseForm(poolSchema, form({ ...base, depth_min_m: "0", depth_max_m: "0" }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/ao menos uma profundidade/);
   });
 });
 
@@ -289,5 +314,28 @@ describe("poolSchema — geometria (Fase 9)", () => {
   it("sem shape (formulário antigo) → tratado como livre", () => {
     const r = parseForm(poolSchema, form({ name: "P", type: "vinil", volume: "30000" }));
     expect(r.ok && r.data.shape).toBe("free");
+  });
+});
+
+describe("completeStepSchema", () => {
+  const stepId = "3f1c1e1a-6a2b-4c3d-8e9f-0a1b2c3d4e5f";
+  it("apply exige quantidade positiva", () => {
+    expect(parse(completeStepSchema, { stepId, mode: "apply" })).toEqual({
+      ok: false,
+      error: "Informe a quantidade aplicada",
+    });
+    expect(parse(completeStepSchema, { stepId, mode: "apply", quantity: -1 }).ok).toBe(false);
+    expect(parse(completeStepSchema, { stepId, mode: "apply", quantity: "12,5" })).toMatchObject({
+      ok: true,
+      data: { quantity: 12.5 },
+    });
+  });
+  it("done e skip não exigem quantidade", () => {
+    expect(parse(completeStepSchema, { stepId, mode: "skip" })).toMatchObject({ ok: true, data: { quantity: null } });
+    expect(parse(completeStepSchema, { stepId, mode: "done", notes: "" })).toMatchObject({ ok: true, data: { notes: null } });
+  });
+  it("rejeita modo e id inválidos", () => {
+    expect(parse(completeStepSchema, { stepId, mode: "delete" }).ok).toBe(false);
+    expect(parse(completeStepSchema, { stepId: "x", mode: "skip" }).ok).toBe(false);
   });
 });

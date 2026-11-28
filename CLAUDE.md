@@ -118,6 +118,7 @@ Aplicadas pelo SQL Editor do Supabase, em ordem (lista completa no README). Dest
 - `011_security_fixes.sql` — RPC `apply_product_usage` segura, idempotência, log append-only
 - `012_measurements_v2_catalog.sql` — `measurements.total_chlorine/cya/temperature`, `products.catalog_key`
 - `013_pool_geometry_photos.sql` — geometria da piscina, revestimentos novos, bucket privado `measurement-photos`
+- `014_treatment_plans.sql` — `treatment_plans` (1 ativo por piscina) e `treatment_steps`; RLS checa posse da piscina/produto; só colunas de execução são atualizáveis (grants por coluna); sem DELETE
 
 ---
 
@@ -135,6 +136,10 @@ Importado como `@/lib/chemistry`. Módulos:
 Prioridade de fonte da dose: regra do fabricante → fórmula do produto → produto de referência vinculado → concentração do produto → produto de referência padrão.
 
 Etapas: alcalinidade (1) → pH (2, calculado com a TA projetada) → cloro (3) → dureza/CYA (4). Cada recomendação traz `step` e `details` (fórmula, entradas, premissas, alertas, EPI, incerteza, versões).
+
+Cada recomendação traz `effect` (parâmetro corrigido) e `requiresRetest` (dose calculada com valor projetado, ex.: pH com a TA esperada após a etapa 1).
+
+`cya.ts` — `estimateCya`: CYA adicionado por aplicações de tricloro/dicloro/estabilizante desde a última medição de CYA (atribuídas à piscina via `measurement_id`). Só informativo: nunca entra na dosagem.
 
 **Regras:**
 - Nunca devolver quantidade sem fórmula e dados suficientes: retornar `amount: 0` + `blockedReason` (ex.: cloro sem % de cloro ativo; produto de pH sem referência/regra; alcalinidade baixa demais para o modelo de pH).
@@ -192,6 +197,12 @@ Fase 9 ✅ concluída (requer aplicar a migration `013_pool_geometry_photos.sql`
 - Cadastro por formato e medidas: o volume é calculado no servidor (`poolSchema` + `calcPoolGeometry` em `src/lib/calculators/volume.ts`); formato livre = volume manual
 - Fotos nas medições: upload direto do navegador para `measurement-photos/<uid>/` (comprimido para 1600 px), exibidas com URL assinada (`getPhotoUrls`); servidor só aceita caminhos da pasta do usuário (`isOwnPhotoPath`)
 
-Próxima: Fase 10 — Plano de tratamento + diagnóstico.
+Fase 10 ✅ concluída (requer aplicar a migration `014_treatment_plans.sql`):
+- Plano de tratamento em `/plano`: gerado no servidor a partir da última medição (`createTreatmentPlan`), etapas com snapshot da recomendação. Liberação em `src/lib/treatment/plan.ts` (`stepStates`, com `now` injetado): intervalo da etapa anterior concluída (`retestAfterHours` do catálogo, padrão 2 h), mínimo de 4 h entre ácido e cloro (vale também para etapas de planos anteriores da piscina — `fetchCarryOverSteps` —, para que cancelar/atualizar o plano não burle o intervalo). Etapa com `requires_retest` nunca é aplicada com a dose projetada: pede medição e depois "Atualizar plano". A Server Action `completePlanStep` revalida a regra com o relógio do servidor
+- Aplicar etapa usa `applyProduct` (`src/lib/supabase/applications.ts`, compartilhado com o dashboard) com `idempotency_key = step.id`; etapas bloqueadas/redução só podem ser "feito" ou "pular"
+- Diagnóstico em `/diagnostico`: árvores declarativas em `src/lib/diagnosis/trees.ts` + interpretador `runDiagnosis` (água verde, turva/metais, cloraminas, oleosidade). Nunca calcula dose: encaminha para o plano. Suspeita de metais → `noShock`
+- Dashboard: atalho do plano, link do diagnóstico e card de CYA estimado (`CyaEstimateCard`). Com plano ativo, o "Aplicar" do `DosageCard` vira link para o plano (evita débito duplo)
 
-> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/` e `lib/photos*.ts`.
+Próxima: Fase 11 — Equipamentos e hidráulica.
+
+> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/`, `lib/photos*.ts`, `app/(app)/plano/`, `app/(app)/diagnostico/`, `components/{treatment,diagnosis}/`, `lib/treatment/` e `lib/diagnosis/`.

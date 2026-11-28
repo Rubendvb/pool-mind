@@ -2,10 +2,27 @@ import Link from "next/link";
 import { OverallStatusCard } from "./OverallStatusCard";
 import { ParameterCard } from "@/components/ui/ParameterCard";
 import { DosageCard } from "./DosageCard";
-import { getMeasurements, getProducts, getDosageRules } from "@/lib/supabase/queries";
-import { buildParameters, calcDosages, overallStatus, isIncomplete } from "@/lib/chemistry";
+import { PlanCta } from "./PlanCta";
+import { CyaEstimateCard } from "./CyaEstimateCard";
+import {
+  getActivePlan,
+  getCyaApplications,
+  getDosageRules,
+  getLastCyaMeasurement,
+  getMeasurements,
+  getProducts,
+} from "@/lib/supabase/queries";
+import {
+  buildParameters,
+  calcDosages,
+  estimateCya,
+  isIncomplete,
+  overallStatus,
+  resolveRanges,
+  type CyaEstimate,
+} from "@/lib/chemistry";
 import { log } from "@/lib/logger";
-import type { Product, ProductDosageRule, Measurement, PoolType } from "@/types";
+import type { Product, ProductDosageRule, Measurement, PoolType, TreatmentPlanWithSteps } from "@/types";
 
 function isLowStock(p: Product): boolean {
   if (p.quantity === null || !p.is_active) return false;
@@ -24,12 +41,16 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType }
   let measurements: Measurement[] = [];
   let products: Product[] = [];
   let rules: ProductDosageRule[] = [];
+  let plan: TreatmentPlanWithSteps | null = null;
+  let lastCya: Awaited<ReturnType<typeof getLastCyaMeasurement>> = null;
 
   try {
-    [measurements, products, rules] = await Promise.all([
+    [measurements, products, rules, plan, lastCya] = await Promise.all([
       getMeasurements(poolId, 1),
       getProducts(),
       getDosageRules(),
+      getActivePlan(poolId),
+      getLastCyaMeasurement(poolId),
     ]);
   } catch (err) {
     log({ level: "error", action: "ChemicalSection", poolId, error: String(err) });
@@ -48,6 +69,18 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType }
   const status = latest ? overallStatus(params) : ("unknown" as const);
   const dosages = latest && poolVolume > 0 ? calcDosages(latest, poolVolume, products, rules, { poolType }) : [];
   const lowStock = products.filter(isLowStock);
+
+  // Informative only — never used in the dosage math
+  let cyaEstimate: CyaEstimate | null = null;
+  if (poolVolume > 0) {
+    try {
+      const applications = await getCyaApplications(poolId, lastCya?.measured_at ?? null);
+      cyaEstimate = estimateCya({ lastCya, applications, volumeLiters: poolVolume });
+    } catch (err) {
+      log({ level: "warn", action: "ChemicalSection.cyaEstimate", poolId, error: String(err) });
+    }
+  }
+  const cyaRanges = resolveRanges({ poolType, cya: lastCya?.value }).cya;
 
   return (
     <>
@@ -82,6 +115,9 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType }
         lastMeasurementDate={latest?.measured_at ?? null}
         incomplete={isIncomplete(params)}
       />
+      {cyaEstimate && (
+        <CyaEstimateCard estimate={cyaEstimate} warnMax={cyaRanges.warnMax} max={cyaRanges.max} />
+      )}
       {latest && (
         <>
           <section>
@@ -98,7 +134,15 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType }
             <h2 className="text-xs font-semibold text-ocean-400 uppercase tracking-wider mb-2">
               Recomendações
             </h2>
-            <DosageCard dosages={dosages} products={products} measurementId={latest?.id ?? null} />
+            <div className="flex flex-col gap-3">
+              <DosageCard
+                dosages={dosages}
+                products={products}
+                measurementId={latest?.id ?? null}
+                planActive={plan !== null}
+              />
+              <PlanCta poolId={poolId} plan={plan} dosages={dosages} />
+            </div>
           </section>
         </>
       )}

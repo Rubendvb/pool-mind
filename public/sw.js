@@ -1,4 +1,12 @@
-const CACHE = "pool-mind-v1";
+const CACHE = "pool-mind-v2";
+
+// Local development (localhost or LAN IP): dev chunks keep the same file name when
+// their content changes, so caching them would serve stale code. On these hosts the
+// SW clears every cache, unregisters itself and reloads the open tabs.
+const IS_DEV_HOST =
+  /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(
+    self.location.hostname
+  );
 
 // Páginas shell pré-cacheadas na instalação
 const PRECACHE = ["/", "/produtos", "/medicoes", "/tarefas", "/insights", "/configuracoes"];
@@ -6,6 +14,10 @@ const PRECACHE = ["/", "/produtos", "/medicoes", "/tarefas", "/insights", "/conf
 // ─── Ciclo de vida ──────────────────────────────────────────────────────────
 
 self.addEventListener("install", (event) => {
+  if (IS_DEV_HOST) {
+    self.skipWaiting();
+    return;
+  }
   event.waitUntil(
     caches
       .open(CACHE)
@@ -15,6 +27,17 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  if (IS_DEV_HOST) {
+    event.waitUntil(
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+        .then(() => self.registration.unregister())
+        .then(() => self.clients.matchAll({ type: "window" }))
+        .then((clients) => Promise.all(clients.map((c) => c.navigate(c.url))))
+    );
+    return;
+  }
   event.waitUntil(
     caches
       .keys()
@@ -28,6 +51,7 @@ self.addEventListener("activate", (event) => {
 // ─── Fetch ──────────────────────────────────────────────────────────────────
 
 self.addEventListener("fetch", (event) => {
+  if (IS_DEV_HOST) return;
   const { request } = event;
 
   // Ignora requisições não-GET e cross-origin

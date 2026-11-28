@@ -54,8 +54,16 @@ function NumInput({
   );
 }
 
-export function PoolVolumeCalculator({ pool }: { pool: Pool | null }) {
+/** Registered value as an input string ("" when missing) */
+const dim = (v: number | null | undefined) => (v !== null && v !== undefined && Number(v) > 0 ? String(Number(v)) : "");
+
+export function PoolVolumeCalculator({ pool, pools = [] }: { pool: Pool | null; pools?: Pool[] }) {
   const router = useRouter();
+  // Pool whose registered measurements fill the form ("" = manual entry)
+  const [selectedId, setSelectedId] = useState("");
+  const selected = pools.find((p) => p.id === selectedId) ?? null;
+  // "Usar este volume" saves to the selected pool, otherwise to the active one
+  const target = selected ?? pool;
   const [shape, setShape] = useState<PoolShape>("rectangular");
   const [length, setLength] = useState("");
   const [width, setWidth] = useState("");
@@ -92,11 +100,44 @@ export function PoolVolumeCalculator({ pool }: { pool: Pool | null }) {
     return shape === "rectangular" ? calcRectangular(l, w, d) : calcOval(l, w, d);
   }, [shape, length, width, diameter, effectiveDepth]);
 
+  function handleSelectPool(id: string) {
+    setSelectedId(id);
+    setSaved(false);
+    setError(null);
+    const p = pools.find((x) => x.id === id);
+    if (!p) return; // manual entry: keep whatever is typed
+
+    if (p.shape === "round") {
+      setShape("round");
+      setDiameter(dim(p.diameter_m));
+    } else {
+      if (p.shape === "oval") setShape("oval");
+      else if (p.shape === "rectangular" || p.shape === "square") setShape("rectangular");
+      setLength(dim(p.length_m));
+      setWidth(dim(p.shape === "square" ? p.length_m : p.width_m));
+    }
+
+    const shallow = dim(p.depth_min_m);
+    const deep = dim(p.depth_max_m);
+    if (shallow && deep && shallow !== deep) {
+      setDepthMode("variable");
+      setDepthShallow(shallow);
+      setDepthDeep(deep);
+    } else if (shallow || deep) {
+      setDepthMode("single");
+      setDepth(shallow || deep);
+    }
+  }
+
+  const selectedHasDimensions =
+    selected !== null &&
+    (selected.shape === "round" ? !!dim(selected.diameter_m) : !!dim(selected.length_m));
+
   async function handleUseVolume() {
-    if (!volume || !pool) return;
+    if (!volume || !target) return;
     setSaving(true);
     setError(null);
-    const result = await updatePoolVolume(pool.id, Math.round(volume));
+    const result = await updatePoolVolume(target.id, Math.round(volume));
     setSaving(false);
     if (result?.error) {
       setError(result.error);
@@ -109,6 +150,33 @@ export function PoolVolumeCalculator({ pool }: { pool: Pool | null }) {
 
   return (
     <div className="px-4 space-y-4">
+      {/* Registered pool: fills the measurements instead of typing them */}
+      {pools.length > 0 && (
+        <div className="glass p-4 flex flex-col gap-1">
+          <label htmlFor="pool-select" className="text-xs text-ocean-400 font-medium">
+            Piscina
+          </label>
+          <select
+            id="pool-select"
+            value={selectedId}
+            onChange={(e) => handleSelectPool(e.target.value)}
+            className="w-full glass px-3 py-2.5 text-white outline-none focus:ring-1 focus:ring-ocean-500 rounded-xl text-sm bg-transparent"
+          >
+            <option value="" className="bg-ocean-950">Nenhuma (preencher manualmente)</option>
+            {pools.map((p) => (
+              <option key={p.id} value={p.id} className="bg-ocean-950">
+                {p.name}
+              </option>
+            ))}
+          </select>
+          {selected && !selectedHasDimensions && (
+            <p className="text-xs text-status-warning">
+              Esta piscina não tem medidas cadastradas. Preencha manualmente ou cadastre as medidas em Piscinas.
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Shape selector */}
       <div className="glass p-1 flex rounded-xl gap-1">
         {shapes.map((s) => (
@@ -209,13 +277,17 @@ export function PoolVolumeCalculator({ pool }: { pool: Pool | null }) {
             </p>
           )}
 
-          {pool ? (
+          {target ? (
             <button
               onClick={handleUseVolume}
               disabled={saving || saved}
               className="mt-2 w-full py-2.5 rounded-xl font-semibold text-sm transition-all bg-ocean-700 hover:bg-ocean-600 disabled:opacity-60 text-white"
             >
-              {saving ? "Salvando..." : saved ? "Volume atualizado!" : "Usar este volume"}
+              {saving
+                ? "Salvando..."
+                : saved
+                  ? "Volume atualizado!"
+                  : `Usar este volume${pools.length > 1 ? ` em ${target.name}` : ""}`}
             </button>
           ) : (
             <p className="text-xs text-white/30 pt-1">

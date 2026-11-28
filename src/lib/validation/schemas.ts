@@ -38,6 +38,13 @@ export const poolVolumeSchema = requiredNumber("Volume da piscina", {
   integer: true,
 }).refine((v) => v > 0, { error: "Volume da piscina deve ser maior que zero" });
 
+/**
+ * Depth at one end. 0 or blank = not informed: a flat pool (no shallow end) is
+ * described by a single depth, which the geometry treats as constant.
+ */
+const depthField = (label: string) =>
+  optionalNumber(label, { min: 0, max: 10 }).transform((v) => (v === 0 ? null : v));
+
 const poolFields = z.object({
   name: requiredText("Nome da piscina", 80),
   type: z.enum(POOL_TYPES, { error: "Revestimento inválido" }),
@@ -48,8 +55,8 @@ const poolFields = z.object({
   length_m: optionalNumber("Comprimento", { positive: true, max: 100 }),
   width_m: optionalNumber("Largura", { positive: true, max: 100 }),
   diameter_m: optionalNumber("Diâmetro", { positive: true, max: 100 }),
-  depth_min_m: optionalNumber("Profundidade mínima", { positive: true, max: 10 }),
-  depth_max_m: optionalNumber("Profundidade máxima", { positive: true, max: 10 }),
+  depth_min_m: depthField("Profundidade mínima"),
+  depth_max_m: depthField("Profundidade máxima"),
   volume_adjustment_l: optionalNumber("Ajuste de volume", { min: -1_000_000, max: 1_000_000, integer: true }),
   volume: optionalNumber("Volume da piscina", { positive: true, max: MAX_POOL_VOLUME_L, integer: true }),
   installed_at: optionalDate("Data de instalação"),
@@ -231,3 +238,20 @@ export const signUpSchema = z.object({
     .min(6, { error: "A senha deve ter pelo menos 6 caracteres" })
     .max(72, { error: "A senha deve ter no máximo 72 caracteres" }),
 });
+
+// ─── Treatment plans (migration 014) ──────────────────────────────────────
+
+export const STEP_COMPLETION_MODES = ["apply", "done", "skip"] as const;
+
+export const completeStepSchema = z
+  .object({
+    stepId: idSchema,
+    /** apply = debit stock via RPC; done = applied without stock control; skip = not applied */
+    mode: z.enum(STEP_COMPLETION_MODES, { error: "Ação inválida" }),
+    quantity: optionalNumber("Quantidade", { positive: true }),
+    notes: optionalText("Observações", 500),
+  })
+  .refine((v) => v.mode !== "apply" || v.quantity !== null, {
+    error: "Informe a quantidade aplicada",
+    path: ["quantity"],
+  });

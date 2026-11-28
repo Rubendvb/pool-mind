@@ -295,6 +295,82 @@ export interface Database {
         };
         Relationships: [];
       };
+      treatment_plans: {
+        Row: {
+          id: string;
+          user_id: string;
+          pool_id: string;
+          measurement_id: string | null;
+          status: "active" | "completed" | "cancelled";
+          engine_version: string;
+          ranges_version: string;
+          created_at: string;
+          finished_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          pool_id: string;
+          measurement_id?: string | null;
+          status?: "active";
+          engine_version: string;
+          ranges_version: string;
+          created_at?: string;
+        };
+        // Column-level grants (migration 014): only execution state is writable
+        Update: {
+          status?: "active" | "completed" | "cancelled";
+          finished_at?: string | null;
+        };
+        Relationships: [];
+      };
+      treatment_steps: {
+        Row: {
+          id: string;
+          plan_id: string;
+          position: number;
+          effect: string | null;
+          action: "add" | "reduce";
+          product_name: string;
+          product_id: string | null;
+          amount: number;
+          unit: string;
+          blocked_reason: string | null;
+          note: string | null;
+          wait_minutes: number;
+          requires_retest: boolean;
+          recommendation: Json;
+          status: "pending" | "done" | "skipped";
+          finished_at: string | null;
+          applied_amount: number | null;
+          applied_unit: string | null;
+          application_id: string | null;
+        };
+        Insert: {
+          id?: string;
+          plan_id: string;
+          position: number;
+          effect?: string | null;
+          action: "add" | "reduce";
+          product_name: string;
+          product_id?: string | null;
+          amount?: number;
+          unit?: string;
+          blocked_reason?: string | null;
+          note?: string | null;
+          wait_minutes?: number;
+          requires_retest?: boolean;
+          recommendation: Json;
+        };
+        Update: {
+          status?: "pending" | "done" | "skipped";
+          finished_at?: string | null;
+          applied_amount?: number | null;
+          applied_unit?: string | null;
+          application_id?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<never, never>;
     Functions: {

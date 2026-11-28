@@ -7,6 +7,8 @@ interface Props {
   dosages: DosageRecommendation[];
   products: Product[];
   measurementId: string | null;
+  /** With an active treatment plan, applications go through the plan (timers + idempotency) */
+  planActive?: boolean;
 }
 
 const priorityBadge: Record<string, string> = {
@@ -15,7 +17,7 @@ const priorityBadge: Record<string, string> = {
   ok: "bg-status-ok/20 text-status-ok border-status-ok/30",
 };
 
-export function DosageCard({ dosages, products, measurementId }: Props) {
+export function DosageCard({ dosages, products, measurementId, planActive = false }: Props) {
   if (dosages.length === 0) {
     return (
       <div className="glass p-4 text-center">
@@ -70,7 +72,15 @@ export function DosageCard({ dosages, products, measurementId }: Props) {
                 </div>
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
-                {matchedProduct && d.action === "add" && (
+                {matchedProduct && d.action === "add" && planActive && (
+                  <Link
+                    href="/plano"
+                    className="text-xs px-2 py-0.5 rounded-lg bg-ocean-700/50 hover:bg-ocean-600/70 text-ocean-300 hover:text-white transition-colors font-medium"
+                  >
+                    No plano
+                  </Link>
+                )}
+                {matchedProduct && d.action === "add" && !planActive && (
                   <ApplyDosageButton
                     dosage={d}
                     product={matchedProduct}

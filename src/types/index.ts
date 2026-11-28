@@ -125,9 +125,28 @@ export interface DosageRecommendation {
   note?: string;
   /** Order of application: 1 = alkalinity, 2 = pH, 3 = chlorine, 4 = hardness/CYA */
   step?: number;
+  /** Which parameter this recommendation corrects (set by the engine; used by the treatment plan) */
+  effect?: DosageEffect;
+  /**
+   * True when the dose was computed from a projected value (e.g. pH with the alkalinity
+   * expected after step 1): the water must be measured again before applying it.
+   */
+  requiresRetest?: boolean;
   /** How the number was obtained — shown under "Ver cálculo" */
   details?: DosageDetails;
 }
+
+export type DosageEffect =
+  | "alkalinity_up"
+  | "alkalinity_down"
+  | "ph_up"
+  | "ph_down"
+  | "chlorine"
+  | "chlorine_down"
+  | "combined_chlorine"
+  | "hardness_up"
+  | "stabilizer"
+  | "stabilizer_down";
 
 export type DosageSource =
   | "manufacturer_rule"
@@ -189,4 +208,48 @@ export interface ProductApplication {
   applied_at: string;
   notes: string | null;
   created_at: string;
+}
+
+// ─── Phase 10: treatment plans ──────────────────────────────────────────────
+
+export type TreatmentPlanStatus = "active" | "completed" | "cancelled";
+export type TreatmentStepStatus = "pending" | "done" | "skipped";
+
+export interface TreatmentPlan {
+  id: string;
+  user_id: string;
+  pool_id: string;
+  measurement_id: string | null;
+  status: TreatmentPlanStatus;
+  engine_version: string;
+  ranges_version: string;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface TreatmentStep {
+  id: string;
+  plan_id: string;
+  position: number;
+  effect: DosageEffect | null;
+  action: "add" | "reduce";
+  product_name: string;
+  product_id: string | null;
+  amount: number;
+  unit: string;
+  blocked_reason: string | null;
+  note: string | null;
+  wait_minutes: number;
+  requires_retest: boolean;
+  /** Snapshot of the engine output when the plan was created */
+  recommendation: DosageRecommendation;
+  status: TreatmentStepStatus;
+  finished_at: string | null;
+  applied_amount: number | null;
+  applied_unit: string | null;
+  application_id: string | null;
+}
+
+export interface TreatmentPlanWithSteps extends TreatmentPlan {
+  steps: TreatmentStep[];
 }

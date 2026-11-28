@@ -1,5 +1,6 @@
 import type {
   DosageDetails,
+  DosageEffect,
   DosageRecommendation,
   DosageSource,
   DosageUsageType,
@@ -472,10 +473,12 @@ function resolveDose(o: ResolveOpts, ctx: Ctx): Outcome {
 
 function toRec(
   out: Outcome,
+  effect: CatalogEffect,
   priority: DosageRecommendation["priority"],
-  group: number
+  group: number,
+  extra: Partial<DosageRecommendation> = {}
 ): DosageRecommendation & { group: number } {
-  return { ...out, action: "add", priority, group };
+  return { ...out, action: "add", effect, priority, group, ...extra };
 }
 
 // ─── Public API ────────────────────────────────────────────────────────────
@@ -499,11 +502,12 @@ export function calcDosages(
   };
   const recs: (DosageRecommendation & { group: number })[] = [];
   const reduce = (
+    effect: DosageEffect,
     product: string,
     note: string,
     priority: DosageRecommendation["priority"],
     group: number
-  ) => recs.push({ product, amount: 0, unit: "", action: "reduce", priority, note, group });
+  ) => recs.push({ product, amount: 0, unit: "", action: "reduce", effect, priority, note, group });
 
   // Step 1 — total alkalinity (buffer) first: the pH dose depends on it
   let taForPh = m.alkalinity;
@@ -514,13 +518,14 @@ export function calcDosages(
       { effect: "alkalinity_up", delta: target - m.alkalinity, usageType: "alkalinity_correction" },
       ctx
     );
-    recs.push(toRec(out, "soon", 1));
+    recs.push(toRec(out, "alkalinity_up", "soon", 1));
     if (!out.blockedReason) {
       taForPh = target;
       taProjected = true;
     }
   } else if (m.alkalinity > ranges.alkalinity.max) {
     reduce(
+      "alkalinity_down",
       "Alcalinidade alta",
       "Reduza em etapas com redutor de pH e aeração, seguindo o procedimento do fabricante. Meça pH e alcalinidade entre as etapas.",
       "soon",
@@ -542,7 +547,11 @@ export function calcDosages(
       },
       ctx
     );
-    recs.push(toRec(out, delta > 0.4 ? "urgent" : "soon", 2));
+    recs.push(
+      toRec(out, raising ? "ph_up" : "ph_down", delta > 0.4 ? "urgent" : "soon", 2, {
+        requiresRetest: taProjected && !out.blockedReason ? true : undefined,
+      })
+    );
   }
 
   // Step 3 — sanitiser
@@ -561,14 +570,15 @@ export function calcDosages(
       },
       ctx
     );
-    recs.push(toRec(out, isShock ? "urgent" : "soon", 3));
+    recs.push(toRec(out, "chlorine", isShock ? "urgent" : "soon", 3));
   } else if (m.chlorine > ranges.chlorine.max) {
-    reduce("Cloro Livre", "Aguardar dissipação natural", m.chlorine > 5 ? "urgent" : "soon", 3);
+    reduce("chlorine_down", "Cloro Livre", "Aguardar dissipação natural", m.chlorine > 5 ? "urgent" : "soon", 3);
   }
 
   const cc = combinedChlorine(m);
   if (cc !== null && cc > ranges.combinedChlorine.warnMax) {
     reduce(
+      "combined_chlorine",
       "Cloro combinado (cloraminas)",
       `Cloro combinado em ${cc} mg/L indica cloraminas (cheiro forte, irritação). Aumente a filtração e a ventilação. A supercloração exige cálculo específico: consulte um profissional.`,
       cc > 1 ? "urgent" : "soon",
@@ -582,7 +592,7 @@ export function calcDosages(
       { effect: "hardness_up", delta: ranges.hardness.min - m.hardness, usageType: "custom" },
       ctx
     );
-    recs.push(toRec(out, "soon", 4));
+    recs.push(toRec(out, "hardness_up", "soon", 4));
   }
 
   if (m.cya !== null && m.cya !== undefined) {
@@ -591,10 +601,11 @@ export function calcDosages(
         { effect: "stabilizer", delta: ranges.cya.min - m.cya, usageType: "custom" },
         ctx
       );
-      recs.push(toRec(out, "soon", 4));
+      recs.push(toRec(out, "stabilizer", "soon", 4));
     } else if (m.cya > ranges.cya.max) {
       const pct = partialDrainPercent(m.cya, ranges.cya.max);
       reduce(
+        "stabilizer_down",
         "Estabilizante (CYA) alto",
         `Troque cerca de ${pct}% da água (com água sem estabilizante) para voltar a ${ranges.cya.max} ppm. Enquanto isso, mantenha o cloro livre em pelo menos ${ranges.chlorine.min} mg/L.`,
         m.cya > ranges.cya.warnMax ? "urgent" : "soon",

@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { PoolVolumeCalculator } from "@/components/calculators/PoolVolumeCalculator";
-import { getPool } from "@/lib/supabase/queries";
+import { getPool, getPools } from "@/lib/supabase/queries";
 
 export default async function CalculadoraPiscinaPage() {
-  const pool = await getPool();
+  const [pool, pools] = await Promise.all([getPool(), getPools()]);
 
   return (
     <main className="pb-24 max-w-lg mx-auto w-full">
@@ -17,7 +17,7 @@ export default async function CalculadoraPiscinaPage() {
           </Link>
         }
       />
-      <PoolVolumeCalculator pool={pool} />
+      <PoolVolumeCalculator pool={pool} pools={pools} />
     </main>
   );
 }
