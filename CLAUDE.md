@@ -143,9 +143,14 @@ Dosagens calculadas por volume da piscina:
 - Server Actions ficam em `actions.ts` junto da página que as usa
 
 **Queries:**
-- Sempre via `src/lib/supabase/queries.ts`
+- Sempre via `@/lib/supabase/queries` (pasta `src/lib/supabase/queries/`, um arquivo por domínio + `index.ts`)
 - Funções de leitura usam `cache()` do React para deduplicação por request
 - Mutações (insert/update) chamam `revalidatePath()` para invalidar o cache
+
+**Validação:**
+- Toda Server Action valida a entrada com Zod antes de tocar no banco: `parseForm(schema, formData)` / `parse(schema, valor)` de `src/lib/validation/common.ts`
+- Schemas em `src/lib/validation/schemas.ts`; enums espelham os CHECK constraints das migrations
+- Retorno de erro continua `{ error: string }` (primeira mensagem do Zod, em pt-BR)
 
 **Tailwind v4:**
 - Cores customizadas definidas em `globals.css` com `@theme { --color-ocean-* }`
@@ -158,9 +163,20 @@ Dosagens calculadas por volume da piscina:
 
 ---
 
-## O que está pendente (TODO.md)
+## O que está pendente
 
-- [ ] Gráficos de evolução dos parâmetros ao longo do tempo
-- [ ] PWA: manifest, service worker, ícones
-- [ ] Fase 5: relatórios de consumo, notificações push
-- [ ] Testes unitários para `chemistry.ts`
+Roadmap atual (fases 7–15) e bugs conhecidos em `docs/LEVANTAMENTO_MELHORIAS.md` e `ROADMAP.md`.
+
+Fase 7 ✅ concluída (requer aplicar a migration `011_security_fixes.sql`):
+- Cron de push: `GET` exportado, rota liberada no middleware (autentica por `CRON_SECRET`), medições filtradas por usuário
+- Middleware: `/auth/callback` e `/sw.js` liberados (confirmação de e-mail e atualização do SW funcionavam só com sessão)
+- RPC `apply_product_usage` com `auth.uid()`, `search_path` fixo, idempotência, log append-only; `products.quantity numeric(12,3)`
+- Conversão de unidade no débito de estoque; custo calculado no servidor
+- Fallbacks químicos estequiométricos; pH sem regra/fórmula do produto → `blockedReason`
+- Zod em todas as Server Actions; `queries.ts` separado por domínio
+
+Próxima: Fase 8 — Motor químico v2.
+
+**Regra do motor químico:** nunca devolver quantidade sem fórmula validada ou dado técnico do produto. Na falta, retornar `amount: 0` + `blockedReason`.
+
+> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}` e as migrations 003–010.

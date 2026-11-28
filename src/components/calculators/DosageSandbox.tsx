@@ -180,6 +180,11 @@ export function DosageSandbox({ pool, products }: Props) {
                       {d.amount} {d.unit}
                     </p>
                   )}
+                  {d.action === "add" && d.blockedReason && (
+                    <p className="text-xs text-status-warning whitespace-normal">
+                      ⚠️ {d.blockedReason}
+                    </p>
+                  )}
                   {d.action === "reduce" && (
                     <p className="text-xs text-ocean-400">Aguardar dissipação natural</p>
                   )}

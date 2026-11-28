@@ -24,13 +24,27 @@ async function notifyUser(
     timeZone: "America/Sao_Paulo",
   }).format(new Date());
 
-  const [{ data: tasks }, { data: subs }, { data: measurements }] = await Promise.all([
+  const [{ data: tasks }, { data: subs }, { data: pools }] = await Promise.all([
     db.from("tasks").select("id").eq("user_id", userId).lte("next_due", today).eq("status", "pendente"),
     db.from("push_subscriptions").select("*").eq("user_id", userId),
-    db.from("measurements").select("measured_at").is("deleted_at", null).order("measured_at", { ascending: false }).limit(1),
+    db.from("pools").select("id").eq("user_id", userId),
   ]);
 
   if (!subs?.length) return 0;
+
+  // Scope measurements to this user's pools explicitly. In cron mode `db` is the
+  // service-role client, which bypasses RLS — an unscoped query would return the
+  // most recent measurement across ALL users.
+  const poolIds = (pools ?? []).map((p) => p.id);
+  const { data: measurements } = poolIds.length
+    ? await db
+        .from("measurements")
+        .select("measured_at")
+        .in("pool_id", poolIds)
+        .is("deleted_at", null)
+        .order("measured_at", { ascending: false })
+        .limit(1)
+    : { data: [] as { measured_at: string }[] };
 
   const notifications: { title: string; body: string; url: string }[] = [];
 
@@ -75,33 +89,50 @@ async function notifyUser(
   return sent;
 }
 
+function isCronRequest(request: Request): boolean {
+  const cronSecret = process.env.CRON_SECRET;
+  return !!(cronSecret && request.headers.get("authorization") === `Bearer ${cronSecret}`);
+}
+
+async function notifyAllUsers() {
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY não configurado" }, { status: 500 });
+  }
+  const admin = createAdminClient();
+  const { data: allSubs } = await admin
+    .from("push_subscriptions")
+    .select("user_id");
+
+  if (!allSubs?.length) return NextResponse.json({ sent: 0 });
+
+  const userIds = [...new Set(allSubs.map((s) => s.user_id))];
+  let total = 0;
+  await Promise.all(
+    userIds.map(async (userId) => {
+      total += await notifyUser(userId, admin);
+    })
+  );
+
+  return NextResponse.json({ sent: total });
+}
+
+// Vercel Cron invokes scheduled paths with GET (see vercel.json).
+export async function GET(request: Request) {
+  if (!isCronRequest(request)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!setupVapid()) {
+    return NextResponse.json({ error: "VAPID não configurado" }, { status: 500 });
+  }
+  return notifyAllUsers();
+}
+
 export async function POST(request: Request) {
   if (!setupVapid()) {
     return NextResponse.json({ error: "VAPID não configurado" }, { status: 500 });
   }
 
-  const authHeader = request.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET;
-  const isCron = !!(cronSecret && authHeader === `Bearer ${cronSecret}`);
-
-  if (isCron) {
-    const admin = createAdminClient();
-    const { data: allSubs } = await admin
-      .from("push_subscriptions")
-      .select("user_id");
-
-    if (!allSubs?.length) return NextResponse.json({ sent: 0 });
-
-    const userIds = [...new Set(allSubs.map((s) => s.user_id))];
-    let total = 0;
-    await Promise.all(
-      userIds.map(async (userId) => {
-        total += await notifyUser(userId, admin);
-      })
-    );
-
-    return NextResponse.json({ sent: total });
-  }
+  if (isCronRequest(request)) return notifyAllUsers();
 
   // Per-user call (from the app)
   const supabase = await createClient();

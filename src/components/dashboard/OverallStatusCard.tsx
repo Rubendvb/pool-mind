@@ -24,9 +24,10 @@ interface Props {
   status: ParameterStatus;
   poolName: string;
   lastMeasurementDate: string | null;
+  incomplete?: boolean;
 }
 
-export function OverallStatusCard({ status, poolName, lastMeasurementDate }: Props) {
+export function OverallStatusCard({ status, poolName, lastMeasurementDate, incomplete = false }: Props) {
   const { title, desc } = messages[status];
   const borderColor =
     status === "ok"
@@ -56,6 +57,11 @@ export function OverallStatusCard({ status, poolName, lastMeasurementDate }: Pro
       </div>
       <h2 className="text-lg font-bold text-white">{title}</h2>
       <p className="text-sm text-ocean-300 mt-1">{desc}</p>
+      {incomplete && status !== "unknown" && (
+        <p className="text-xs text-status-warning mt-2">
+          ⚠️ Dados incompletos: alguns parâmetros não foram medidos, então o diagnóstico considera só os que foram.
+        </p>
+      )}
     </div>
   );
 }

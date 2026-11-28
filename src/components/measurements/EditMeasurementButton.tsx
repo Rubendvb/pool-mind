@@ -7,8 +7,6 @@ import type { Measurement } from "@/types";
 
 interface Props {
   measurement: Measurement;
-  poolId: string;
-  poolVolume: number;
 }
 
 const inputClass =
@@ -20,7 +18,7 @@ function toDatetimeLocal(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function EditMeasurementButton({ measurement, poolId, poolVolume }: Props) {
+export function EditMeasurementButton({ measurement }: Props) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,11 +71,6 @@ export function EditMeasurementButton({ measurement, poolId, poolVolume }: Props
           </div>
 
           <div className="border-t border-white/10 my-1" />
-
-          <div className="flex flex-col gap-1">
-            <label className="text-xs text-ocean-400 font-medium">Volume da piscina (L)</label>
-            <input name="pool_volume" type="number" min="1" step="1" defaultValue={poolVolume} required className={inputClass} />
-          </div>
 
           <div className="grid grid-cols-2 gap-3">
             {[

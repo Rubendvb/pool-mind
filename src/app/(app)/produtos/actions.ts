@@ -2,36 +2,24 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { ProductDosageRule } from "@/types";
+import { idSchema, parse, parseForm } from "@/lib/validation/common";
+import { dosageRuleSchema, productSchema } from "@/lib/validation/schemas";
+import { z } from "zod";
 
-function parseOptionalNumber(raw: string | null): number | null {
-  if (!raw || raw.trim() === "") return null;
-  const n = Number(raw);
-  return isNaN(n) ? null : n;
-}
+const booleanSchema = z.boolean({ error: "Valor inválido" });
 
 export async function addProduct(formData: FormData) {
+  const input = parseForm(productSchema, formData);
+  if (!input.ok) return { error: input.error };
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
   const { error } = await supabase.from("products").insert({
     user_id: user.id,
-    name: (formData.get("name") as string).trim(),
-    category: formData.get("category") as string,
-    manufacturer: (formData.get("manufacturer") as string) || null,
-    concentration: parseOptionalNumber(formData.get("concentration") as string),
-    unit: formData.get("unit") as string,
-    quantity: parseOptionalNumber(formData.get("quantity") as string),
-    expiration_date: (formData.get("expiration_date") as string) || null,
-    notes: (formData.get("notes") as string) || null,
+    ...input.data,
     is_active: true,
-    dosage_reference_amount: parseOptionalNumber(formData.get("dosage_reference_amount") as string),
-    dosage_reference_liters: parseOptionalNumber(formData.get("dosage_reference_liters") as string),
-    dosage_effect_value: parseOptionalNumber(formData.get("dosage_effect_value") as string),
-    dosage_effect_type: (formData.get("dosage_effect_type") as string) || null,
-    price: parseOptionalNumber(formData.get("price") as string),
-    price_unit: (formData.get("price_unit") as string) || null,
-    package_quantity: parseOptionalNumber(formData.get("package_quantity") as string),
   });
 
   if (error) return { error: error.message };
@@ -40,30 +28,20 @@ export async function addProduct(formData: FormData) {
 }
 
 export async function updateProduct(id: string, formData: FormData) {
+  const parsedId = parse(idSchema, id);
+  if (!parsedId.ok) return { error: parsedId.error };
+  const input = parseForm(productSchema, formData);
+  if (!input.ok) return { error: input.error };
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
   const { error } = await supabase
     .from("products")
-    .update({
-      name: (formData.get("name") as string).trim(),
-      category: formData.get("category") as string,
-      manufacturer: (formData.get("manufacturer") as string) || null,
-      concentration: parseOptionalNumber(formData.get("concentration") as string),
-      unit: formData.get("unit") as string,
-      quantity: parseOptionalNumber(formData.get("quantity") as string),
-      expiration_date: (formData.get("expiration_date") as string) || null,
-      notes: (formData.get("notes") as string) || null,
-      dosage_reference_amount: parseOptionalNumber(formData.get("dosage_reference_amount") as string),
-      dosage_reference_liters: parseOptionalNumber(formData.get("dosage_reference_liters") as string),
-      dosage_effect_value: parseOptionalNumber(formData.get("dosage_effect_value") as string),
-      dosage_effect_type: (formData.get("dosage_effect_type") as string) || null,
-      price: parseOptionalNumber(formData.get("price") as string),
-      price_unit: (formData.get("price_unit") as string) || null,
-      package_quantity: parseOptionalNumber(formData.get("package_quantity") as string),
-    })
-    .eq("id", id);
+    .update(input.data)
+    .eq("id", parsedId.data)
+    .eq("user_id", user.id);
 
   if (error) return { error: error.message };
   revalidatePath("/produtos");
@@ -71,6 +49,9 @@ export async function updateProduct(id: string, formData: FormData) {
 }
 
 export async function deleteProduct(id: string) {
+  const parsedId = parse(idSchema, id);
+  if (!parsedId.ok) return { error: parsedId.error };
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
@@ -78,13 +59,15 @@ export async function deleteProduct(id: string) {
   const { error } = await supabase
     .from("products")
     .update({ deleted_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", parsedId.data)
+    .eq("user_id", user.id);
   if (error) return { error: error.message };
   revalidatePath("/produtos");
   revalidatePath("/");
 }
 
 export async function getDosageRulesForProduct(productId: string): Promise<ProductDosageRule[]> {
+  if (!parse(idSchema, productId).ok) return [];
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return [];
@@ -98,31 +81,18 @@ export async function getDosageRulesForProduct(productId: string): Promise<Produ
 }
 
 export async function addDosageRule(productId: string, formData: FormData) {
+  const parsedId = parse(idSchema, productId);
+  if (!parsedId.ok) return { error: parsedId.error };
+  const input = parseForm(dosageRuleSchema, formData);
+  if (!input.ok) return { error: input.error };
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
-  const amount = Number(formData.get("amount"));
-  const referenceVolume = Number(formData.get("reference_volume_liters"));
-  const name = (formData.get("name") as string).trim();
-
-  if (!name) return { error: "Nome da regra obrigatório" };
-  if (!amount || amount <= 0) return { error: "Quantidade inválida" };
-  if (!referenceVolume || referenceVolume <= 0) return { error: "Volume de referência inválido" };
-
   const { data, error } = await supabase
     .from("product_dosage_rules")
-    .insert({
-      user_id: user.id,
-      product_id: productId,
-      name,
-      usage_type: formData.get("usage_type") as string,
-      amount,
-      unit: formData.get("unit") as string,
-      reference_volume_liters: referenceVolume,
-      condition_label: (formData.get("condition_label") as string) || null,
-      notes: (formData.get("notes") as string) || null,
-    })
+    .insert({ user_id: user.id, product_id: parsedId.data, ...input.data })
     .select()
     .single();
 
@@ -133,6 +103,9 @@ export async function addDosageRule(productId: string, formData: FormData) {
 }
 
 export async function deleteDosageRule(id: string) {
+  const parsedId = parse(idSchema, id);
+  if (!parsedId.ok) return { error: parsedId.error };
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
@@ -149,6 +122,10 @@ export async function deleteDosageRule(id: string) {
 }
 
 export async function toggleDosageRule(id: string, isActive: boolean) {
+  const parsedId = parse(idSchema, id);
+  if (!parsedId.ok) return { error: parsedId.error };
+  if (!parse(booleanSchema, isActive).ok) return { error: "Valor inválido" };
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
@@ -164,6 +141,10 @@ export async function toggleDosageRule(id: string, isActive: boolean) {
 }
 
 export async function toggleProductActive(id: string, isActive: boolean) {
+  const parsedId = parse(idSchema, id);
+  if (!parsedId.ok) return { error: parsedId.error };
+  if (!parse(booleanSchema, isActive).ok) return { error: "Valor inválido" };
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };

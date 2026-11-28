@@ -122,6 +122,7 @@ export interface Database {
           applied_at: string;
           notes: string | null;
           created_at: string;
+          idempotency_key: string | null;
         };
         Insert: {
           id?: string;
@@ -135,6 +136,7 @@ export interface Database {
           applied_at?: string;
           notes?: string | null;
           created_at?: string;
+          idempotency_key?: string | null;
         };
         Update: Record<never, never>;
         Relationships: [];
@@ -230,7 +232,7 @@ export interface Database {
           user_id: string;
           title: string;
           category: "piscina" | "casa" | "jardim";
-          frequency: "diaria" | "semanal" | "quinzenal" | "mensal";
+          frequency: "diaria" | "semanal" | "quinzenal" | "mensal" | "unica";
           next_due: string;
           status: "pendente" | "concluida" | "atrasada";
           created_at: string;
@@ -240,7 +242,7 @@ export interface Database {
           user_id: string;
           title: string;
           category: "piscina" | "casa" | "jardim";
-          frequency: "diaria" | "semanal" | "quinzenal" | "mensal";
+          frequency: "diaria" | "semanal" | "quinzenal" | "mensal" | "unica";
           next_due: string;
           status?: "pendente" | "concluida" | "atrasada";
           created_at?: string;
@@ -248,7 +250,7 @@ export interface Database {
         Update: {
           title?: string;
           category?: "piscina" | "casa" | "jardim";
-          frequency?: "diaria" | "semanal" | "quinzenal" | "mensal";
+          frequency?: "diaria" | "semanal" | "quinzenal" | "mensal" | "unica";
           next_due?: string;
           status?: "pendente" | "concluida" | "atrasada";
         };
@@ -259,13 +261,13 @@ export interface Database {
     Functions: {
       apply_product_usage: {
         Args: {
-          p_user_id: string;
           p_product_id: string;
           p_quantity_used: number;
           p_unit: string;
           p_cost: number | null;
           p_measurement_id: string | null;
           p_notes: string | null;
+          p_idempotency_key?: string | null;
         };
         Returns: string;
       };

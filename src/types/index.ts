@@ -98,6 +98,9 @@ export interface DosageRecommendation {
   priority: "urgent" | "soon" | "ok";
   productId?: string; // ID of the user's product when matched; undefined for generic fallbacks
   ruleName?: string;  // name of the matched dosage rule, if any
+  // Set when no validated formula/data exists to compute a number (amount is 0).
+  // The UI must show this instead of a quantity.
+  blockedReason?: string;
 }
 
 export type DosageUsageType =

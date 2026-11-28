@@ -70,13 +70,34 @@ export function buildParameters(m: Measurement): ChemicalParameter[] {
   ];
 }
 
-// Reference concentrations used in generic fallback formulas (%)
-const REF_CONCENTRATION: Record<string, number> = {
-  chlorine: 90,        // Triclorado 90%
-  ph_up: 100,          // Barrilha (carbonato de sódio puro)
+// ─── Stoichiometric constants ───────────────────────────────────────────────
+// Grams of PURE compound per m³ of water (1 m³ = 1000 L) to raise a parameter by 1 ppm.
+// ppm ≡ mg/L, so "g per m³ per ppm" is numerically the mg/L of compound needed per ppm.
+//
+// Alkalinity (as CaCO3) with sodium bicarbonate (NaHCO3):
+//   1 ppm CaCO3 = 0.02 meq/L; NaHCO3 equivalent weight = 84 g/eq → 0.02 × 84 = 1.68 mg/L
+const NAHCO3_G_PER_M3_PER_PPM = 1.68;
+// Calcium hardness (as CaCO3) with anhydrous calcium chloride (CaCl2):
+//   molar mass ratio CaCl2 / CaCO3 = 110.98 / 100.09 ≈ 1.11
+const CACL2_G_PER_M3_PER_PPM = 1.11;
+// Free chlorine: 1 ppm in 1 m³ = 1 g of AVAILABLE chlorine.
+// Product mass = Δppm × V(m³) ÷ (available-chlorine fraction).
+const CHLORINE_G_PER_M3_PER_PPM = 1;
+
+// Reference concentrations (%) assumed by the generic formulas when the user has no product.
+// The concentration-adjust tier scales by (reference / product concentration).
+const REF_CONCENTRATION = {
+  chlorine: 90,        // Triclorado 90% de cloro disponível
   alkalinity_up: 100,  // Bicarbonato de Sódio puro
   hardness_up: 100,    // Cloreto de Cálcio anidro puro
-};
+} as const;
+
+// pH has no generic formula: the dose needed to shift pH depends on total alkalinity
+// (buffer capacity) and on the product's strength. A linear "Δ pH → grams" rule is
+// wrong, so a number is only produced from a manufacturer rule or the product's own
+// dosage formula (taken from the label).
+const PH_BLOCKED_REASON =
+  "Quantidade não calculada: a dose de pH depende da alcalinidade e do produto. Cadastre a regra de dosagem do rótulo em Produtos.";
 
 function findBestProduct(
   products: Product[],
@@ -134,21 +155,35 @@ function calcRuleDosage(volumeLiters: number, rule: ProductDosageRule): number {
 // Resolves amount + label + unit using four-tier priority:
 //   1. Matching dosage rule (usage_type-aware, most specific)
 //   2. Custom dosage formula (product-level formula)
-//   3. Concentration-adjusted generic formula
-//   4. Generic fallback (no product configured)
+//   3. Concentration-adjusted stoichiometric formula (skipped when refConcentration is null)
+//   4. Stoichiometric formula for the reference product (no product configured)
+// When genericAmount is null there is no validated generic formula: tiers 3–4 produce
+// no number and the recommendation carries a blockedReason instead.
 function resolveAmount(
   delta: number,
   volumeLiters: number,
-  genericAmount: number,
-  refConcentration: number,
+  genericAmount: number | null,
+  refConcentration: number | null,
   userProduct: Product | undefined,
   fallbackName: string,
   fallbackUnit: string,
   rules: ProductDosageRule[],
-  usageType: DosageUsageType
-): { amount: number; productName: string; unit: string; productId?: string; ruleName?: string } {
+  usageType: DosageUsageType,
+  blockedReason?: string
+): {
+  amount: number;
+  productName: string;
+  unit: string;
+  productId?: string;
+  ruleName?: string;
+  blockedReason?: string;
+} {
+  const blocked = { amount: 0, blockedReason };
+
   if (!userProduct) {
-    return { amount: genericAmount, productName: fallbackName, unit: fallbackUnit };
+    return genericAmount === null
+      ? { ...blocked, productName: fallbackName, unit: fallbackUnit }
+      : { amount: Math.ceil(genericAmount), productName: fallbackName, unit: fallbackUnit };
   }
 
   const productName = userProduct.name;
@@ -171,7 +206,11 @@ function resolveAmount(
     return { amount: calcProductDosage(delta, volumeLiters, userProduct), productName, unit, productId };
   }
 
-  if (userProduct.concentration !== null) {
+  if (genericAmount === null) {
+    return { ...blocked, productName, unit, productId };
+  }
+
+  if (refConcentration !== null && userProduct.concentration !== null && userProduct.concentration > 0) {
     return {
       amount: Math.ceil(genericAmount * (refConcentration / userProduct.concentration)),
       productName,
@@ -180,7 +219,13 @@ function resolveAmount(
     };
   }
 
-  return { amount: genericAmount, productName, unit, productId };
+  return { amount: Math.ceil(genericAmount), productName, unit, productId };
+}
+
+type Resolved = ReturnType<typeof resolveAmount>;
+
+function toRec({ productName, ...rest }: Resolved) {
+  return { ...rest, product: productName };
 }
 
 export function calcDosages(
@@ -190,47 +235,21 @@ export function calcDosages(
   rules: ProductDosageRule[] = []
 ): DosageRecommendation[] {
   const today = getTodayBrazil();
+  const volumeM3 = volumeLiters / 1000;
   const recs: DosageRecommendation[] = [];
 
-  // pH correction
-  if (m.ph < IDEALS.ph.min) {
-    const delta = IDEALS.ph.min - m.ph;
-    const genericAmount = Math.ceil((delta / 0.2) * 20 * (volumeLiters / 10000));
-    const userProduct = findBestProduct(products, "ph_up", today);
-    const { amount, productName, unit, productId, ruleName } = resolveAmount(
-      delta, volumeLiters, genericAmount, REF_CONCENTRATION.ph_up,
-      userProduct, "pH+ (Barrilha)", "g", rules, "ph_correction"
+  // pH correction — no generic formula (see PH_BLOCKED_REASON)
+  if (m.ph < IDEALS.ph.min || m.ph > IDEALS.ph.max) {
+    const raising = m.ph < IDEALS.ph.min;
+    const delta = raising ? IDEALS.ph.min - m.ph : m.ph - IDEALS.ph.max;
+    const userProduct = findBestProduct(products, raising ? "ph_up" : "ph_down", today);
+    const resolved = resolveAmount(
+      delta, volumeLiters, null, null, userProduct,
+      raising ? "pH+ (Barrilha)" : "pH- (Ácido Muriático)",
+      raising ? "g" : "ml",
+      rules, "ph_correction", PH_BLOCKED_REASON
     );
-    recs.push({ product: productName, amount, unit, action: "add", priority: delta > 0.4 ? "urgent" : "soon", productId, ruleName });
-  } else if (m.ph > IDEALS.ph.max) {
-    const delta = m.ph - IDEALS.ph.max;
-    const genericAmount = Math.ceil((delta / 0.2) * 20 * (volumeLiters / 10000));
-    const userProduct = findBestProduct(products, "ph_down", today);
-
-    let amount = genericAmount;
-    let productName = "pH- (Ácido Muriático)";
-    let unit = "ml";
-    let productId: string | undefined;
-    let ruleName: string | undefined;
-
-    if (userProduct) {
-      productName = userProduct.name;
-      productId = userProduct.id;
-      const rule = findRule(rules, productId, "ph_correction");
-      if (rule) {
-        amount = calcRuleDosage(volumeLiters, rule);
-        unit = rule.unit;
-        ruleName = rule.name;
-      } else {
-        unit = userProduct.unit;
-        if (hasCustomDosage(userProduct)) {
-          amount = calcProductDosage(delta, volumeLiters, userProduct);
-        }
-        // Concentration adjustment omitted for pH-: molarity varies widely; rule or custom formula preferred
-      }
-    }
-
-    recs.push({ product: productName, amount, unit, action: "add", priority: delta > 0.4 ? "urgent" : "soon", productId, ruleName });
+    recs.push({ ...toRec(resolved), action: "add", priority: delta > 0.4 ? "urgent" : "soon" });
   }
 
   // Chlorine correction — low value picks shock vs maintenance based on severity
@@ -238,43 +257,50 @@ export function calcDosages(
     const isShock = m.chlorine < 0.5;
     const usageType: DosageUsageType = isShock ? "shock" : "maintenance";
     const delta = IDEALS.chlorine.min - m.chlorine;
-    const genericAmount = Math.ceil((delta / 0.5) * 10 * (volumeLiters / 10000));
+    const genericAmount =
+      (delta * volumeM3 * CHLORINE_G_PER_M3_PER_PPM) / (REF_CONCENTRATION.chlorine / 100);
     const userProduct = findBestProduct(products, "chlorine", today);
-    const { amount, productName, unit, productId, ruleName } = resolveAmount(
+    const resolved = resolveAmount(
       delta, volumeLiters, genericAmount, REF_CONCENTRATION.chlorine,
       userProduct, "Triclorado 90%", "g", rules, usageType
     );
-    recs.push({ product: productName, amount, unit, action: "add", priority: isShock ? "urgent" : "soon", productId, ruleName });
+    recs.push({ ...toRec(resolved), action: "add", priority: isShock ? "urgent" : "soon" });
   } else if (m.chlorine > IDEALS.chlorine.max) {
     recs.push({ product: "Cloro Livre", amount: 0, unit: "", action: "reduce", priority: m.chlorine > 5 ? "urgent" : "soon" });
   }
 
-  // Alkalinity correction — manufacturer formula: 20g raises 10 ppm per 1000L, targeting 100 ppm
+  // Alkalinity correction — targets the middle of the ideal range (100 ppm)
   if (m.alkalinity < IDEALS.alkalinity.min) {
-    const target = (IDEALS.alkalinity.min + IDEALS.alkalinity.max) / 2; // 100 ppm
+    const target = (IDEALS.alkalinity.min + IDEALS.alkalinity.max) / 2;
     const delta = target - m.alkalinity;
-    const genericAmount = Math.ceil((delta / 10) * (volumeLiters / 1000) * 20);
+    const genericAmount = delta * volumeM3 * NAHCO3_G_PER_M3_PER_PPM;
     const userProduct = findBestProduct(products, "alkalinity_up", today);
-    const { amount, productName, unit, productId, ruleName } = resolveAmount(
+    const resolved = resolveAmount(
       delta, volumeLiters, genericAmount, REF_CONCENTRATION.alkalinity_up,
       userProduct, "Bicarbonato de Sódio", "g", rules, "alkalinity_correction"
     );
-    recs.push({ product: productName, amount, unit, action: "add", priority: "soon", productId, ruleName });
+    recs.push({ ...toRec(resolved), action: "add", priority: "soon" });
   }
 
   // Hardness correction (skip if null or 0 — treated as "not measured")
   if (m.hardness !== null && m.hardness > 0 && m.hardness < IDEALS.hardness.min) {
     const delta = IDEALS.hardness.min - m.hardness;
-    const genericAmount = Math.ceil((delta / 10) * 15 * (volumeLiters / 10000));
+    const genericAmount = delta * volumeM3 * CACL2_G_PER_M3_PER_PPM;
     const userProduct = findBestProduct(products, "hardness_up", today);
-    const { amount, productName, unit, productId, ruleName } = resolveAmount(
+    const resolved = resolveAmount(
       delta, volumeLiters, genericAmount, REF_CONCENTRATION.hardness_up,
       userProduct, "Cloreto de Cálcio", "g", rules, "custom"
     );
-    recs.push({ product: productName, amount, unit, action: "add", priority: "soon", productId, ruleName });
+    recs.push({ ...toRec(resolved), action: "add", priority: "soon" });
   }
 
   return recs;
+}
+
+// True when at least one parameter was not measured — the overall status then
+// reflects only the parameters that were, and the UI should say so.
+export function isIncomplete(params: ChemicalParameter[]): boolean {
+  return params.some((p) => p.status === "unknown");
 }
 
 export function overallStatus(params: ChemicalParameter[]): ParameterStatus {

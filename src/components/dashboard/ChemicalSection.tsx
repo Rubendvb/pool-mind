@@ -3,7 +3,7 @@ import { OverallStatusCard } from "./OverallStatusCard";
 import { ParameterCard } from "@/components/ui/ParameterCard";
 import { DosageCard } from "./DosageCard";
 import { getMeasurements, getProducts, getDosageRules } from "@/lib/supabase/queries";
-import { buildParameters, calcDosages, overallStatus } from "@/lib/chemistry";
+import { buildParameters, calcDosages, overallStatus, isIncomplete } from "@/lib/chemistry";
 import { log } from "@/lib/logger";
 import type { Product, ProductDosageRule, Measurement } from "@/types";
 
@@ -79,6 +79,7 @@ export async function ChemicalSection({ poolId, poolVolume, poolName }: Props) {
         status={status}
         poolName={poolName}
         lastMeasurementDate={latest?.measured_at ?? null}
+        incomplete={isIncomplete(params)}
       />
       {latest && (
         <>

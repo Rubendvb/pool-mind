@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { DosageRecommendation, Product } from "@/types";
 import { ApplyDosageButton } from "./ApplyDosageButton";
 
@@ -28,6 +29,10 @@ export function DosageCard({ dosages, products, measurementId }: Props) {
       <h3 className="text-sm font-semibold text-ocean-300 uppercase tracking-wider">
         Correções Recomendadas
       </h3>
+      <p className="text-[11px] text-ocean-400/70 leading-snug">
+        Estimativas baseadas nos dados informados. Não substituem o rótulo, a FDS/FISPQ do
+        produto nem a avaliação de um profissional. Aplique um produto por vez, sem misturar.
+      </p>
       {dosages.map((d, i) => {
         const matchedProduct = d.productId
           ? products.find((p) => p.id === d.productId)
@@ -43,6 +48,12 @@ export function DosageCard({ dosages, products, measurementId }: Props) {
                   <p className="text-xs text-ocean-400">
                     {d.amount} {d.unit}
                     {d.ruleName && <span className="text-ocean-400/60"> · {d.ruleName}</span>}
+                  </p>
+                )}
+                {d.action === "add" && d.blockedReason && (
+                  <p className="text-xs text-status-warning">
+                    ⚠️ {d.blockedReason}{" "}
+                    <Link href="/produtos" className="underline">Ir para Produtos</Link>
                   </p>
                 )}
                 {d.action === "reduce" && (

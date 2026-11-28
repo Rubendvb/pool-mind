@@ -2,8 +2,19 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { log } from "@/lib/logger";
+import { idSchema, parse, parseForm } from "@/lib/validation/common";
+import { measurementSchema, newMeasurementSchema } from "@/lib/validation/schemas";
+
+function revalidateMeasurementViews() {
+  revalidatePath("/medicoes");
+  revalidatePath("/");
+  revalidatePath("/insights");
+}
 
 export async function deleteMeasurement(id: string) {
+  const parsedId = parse(idSchema, id);
+  if (!parsedId.ok) return { error: parsedId.error };
+
   const supabase = await createClient();
 
   const { data: { user } } = await supabase.auth.getUser();
@@ -21,7 +32,7 @@ export async function deleteMeasurement(id: string) {
   const { error } = await supabase
     .from("measurements")
     .update({ deleted_at: new Date().toISOString() })
-    .eq("id", id)
+    .eq("id", parsedId.data)
     .eq("pool_id", pool.id);
 
   if (error) {
@@ -29,25 +40,21 @@ export async function deleteMeasurement(id: string) {
     return { error: error.message };
   }
 
-  revalidatePath("/medicoes");
-  revalidatePath("/");
-  revalidatePath("/insights");
+  revalidateMeasurementViews();
 }
 
 export async function editMeasurement(id: string, formData: FormData) {
+  const parsedId = parse(idSchema, id);
+  if (!parsedId.ok) return { error: parsedId.error };
+  const input = parseForm(measurementSchema, formData);
+  if (!input.ok) return { error: input.error };
+
   const supabase = await createClient();
 
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
-  const poolVolumeRaw = formData.get("pool_volume") as string;
-  const poolVolume = Number(poolVolumeRaw);
-  if (!poolVolumeRaw || isNaN(poolVolume) || poolVolume <= 0) {
-    return { error: "O volume da piscina deve ser maior que zero." };
-  }
-
   // Verify pool ownership first — measurements don't have user_id directly.
-  // This also avoids the extra post-update query that used to fetch pool_id.
   const { data: pool } = await supabase
     .from("pools")
     .select("id")
@@ -56,64 +63,49 @@ export async function editMeasurement(id: string, formData: FormData) {
 
   if (!pool) return { error: "Piscina não encontrada" };
 
-  const hardnessRaw = formData.get("hardness") as string;
-  const measuredAtRaw = formData.get("measured_at") as string;
+  const { measured_at, ...values } = input.data;
 
-  const { error: mError } = await supabase
+  const { error } = await supabase
     .from("measurements")
-    .update({
-      ph: Number(formData.get("ph")),
-      chlorine: Number(formData.get("chlorine")),
-      alkalinity: Number(formData.get("alkalinity")),
-      hardness: hardnessRaw !== "" ? Number(hardnessRaw) : null,
-      notes: (formData.get("notes") as string) || null,
-      ...(measuredAtRaw ? { measured_at: measuredAtRaw } : {}),
-    })
-    .eq("id", id)
+    .update({ ...values, ...(measured_at ? { measured_at } : {}) })
+    .eq("id", parsedId.data)
     .eq("pool_id", pool.id);
 
-  if (mError) {
-    log({ level: "error", action: "editMeasurement", userId: user.id, measurementId: id, error: mError.message });
-    return { error: mError.message };
+  if (error) {
+    log({ level: "error", action: "editMeasurement", userId: user.id, measurementId: id, error: error.message });
+    return { error: error.message };
   }
 
-  await supabase.from("pools").update({ volume: poolVolume }).eq("id", pool.id);
-
-  revalidatePath("/medicoes");
-  revalidatePath("/");
-  revalidatePath("/insights");
+  revalidateMeasurementViews();
 }
 
 export async function addMeasurement(poolId: string, formData: FormData) {
+  const parsedPoolId = parse(idSchema, poolId);
+  if (!parsedPoolId.ok) return { error: parsedPoolId.error };
+  const input = parseForm(newMeasurementSchema, formData);
+  if (!input.ok) return { error: input.error };
+
   const supabase = await createClient();
 
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
-  const poolVolumeRaw = formData.get("pool_volume") as string;
-  const poolVolume = Number(poolVolumeRaw);
-  if (!poolVolumeRaw || isNaN(poolVolume) || poolVolume <= 0) {
-    return { error: "O volume da piscina deve ser maior que zero." };
-  }
+  const { pool_volume, measured_at, ...values } = input.data;
 
+  // The new-measurement form lets the user adjust the current water volume
+  // (e.g. pool partially drained) before dosages are calculated.
   const { error: poolError } = await supabase
     .from("pools")
-    .update({ volume: poolVolume })
-    .eq("id", poolId);
+    .update({ volume: pool_volume })
+    .eq("id", parsedPoolId.data)
+    .eq("user_id", user.id);
 
   if (poolError) return { error: poolError.message };
 
-  const hardnessRaw = formData.get("hardness") as string;
-  const measuredAtRaw = formData.get("measured_at") as string;
-
   const { error } = await supabase.from("measurements").insert({
-    pool_id: poolId,
-    ph: Number(formData.get("ph")),
-    chlorine: Number(formData.get("chlorine")),
-    alkalinity: Number(formData.get("alkalinity")),
-    hardness: hardnessRaw !== "" ? Number(hardnessRaw) : null,
-    notes: (formData.get("notes") as string) || null,
-    ...(measuredAtRaw ? { measured_at: measuredAtRaw } : {}),
+    pool_id: parsedPoolId.data,
+    ...values,
+    ...(measured_at ? { measured_at } : {}),
   });
 
   if (error) {
@@ -121,7 +113,5 @@ export async function addMeasurement(poolId: string, formData: FormData) {
     return { error: error.message };
   }
 
-  revalidatePath("/medicoes");
-  revalidatePath("/");
-  revalidatePath("/insights");
+  revalidateMeasurementViews();
 }

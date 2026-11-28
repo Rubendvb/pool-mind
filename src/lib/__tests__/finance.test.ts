@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcApplicationCost, calcStockValue, formatCurrency } from "../finance";
+import { calcApplicationCost, calcStockValue, convertQuantity, formatCurrency } from "../finance";
 import type { Product } from "@/types";
 
 // ─── helpers ───────────────────────────────────────────────────────────────
@@ -199,5 +199,39 @@ describe("formatCurrency", () => {
     const result = formatCurrency(5);
     // Should have two decimal places: "R$ 5,00" or "R$5.00" depending on locale
     expect(result).toMatch(/\d{1,3}[,.]00/);
+  });
+});
+
+// ─── convertQuantity ───────────────────────────────────────────────────────
+
+describe("convertQuantity", () => {
+  it("mesma unidade → valor inalterado", () => {
+    expect(convertQuantity(500, "g", "g")).toBe(500);
+  });
+
+  it("500 g → 0,5 kg (débito de estoque cadastrado em kg)", () => {
+    expect(convertQuantity(500, "g", "kg")).toBe(0.5);
+  });
+
+  it("1,5 kg → 1500 g", () => {
+    expect(convertQuantity(1.5, "kg", "g")).toBe(1500);
+  });
+
+  it("250 ml → 0,25 L", () => {
+    expect(convertQuantity(250, "ml", "L")).toBe(0.25);
+  });
+
+  it("massa ↔ volume → null", () => {
+    expect(convertQuantity(100, "g", "ml")).toBeNull();
+    expect(convertQuantity(1, "L", "kg")).toBeNull();
+  });
+
+  it("unidade desconhecida → null", () => {
+    expect(convertQuantity(1, "lb", "kg")).toBeNull();
+  });
+
+  it("arredonda para 3 casas decimais", () => {
+    expect(convertQuantity(1, "g", "kg")).toBe(0.001);
+    expect(convertQuantity(0.4, "g", "kg")).toBe(0);
   });
 });

@@ -48,7 +48,7 @@ export default async function MedicoesPage({
           <div className="glass p-6 text-center">
             <span className="text-3xl">🧪</span>
             <p className="text-sm text-ocean-300 mt-2">Nenhuma medição ainda.</p>
-            <p className="text-xs text-ocean-400 mt-1">Toque em "+ Nova" para registrar a primeira.</p>
+            <p className="text-xs text-ocean-400 mt-1">Toque em &ldquo;+ Nova&rdquo; para registrar a primeira.</p>
           </div>
         )}
 
@@ -84,7 +84,7 @@ export default async function MedicoesPage({
                   </span>
                 )}
                 <div className="ml-auto flex items-center gap-1">
-                  <EditMeasurementButton measurement={m} poolId={pool.id} poolVolume={pool.volume} />
+                  <EditMeasurementButton measurement={m} />
                   <DeleteMeasurementButton measurementId={m.id} />
                 </div>
               </div>

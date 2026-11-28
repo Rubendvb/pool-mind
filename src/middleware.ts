@@ -1,7 +1,11 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PUBLIC_ROUTES = ['/login']
+// Routes reachable without a session:
+// - /login: sign-in page
+// - /auth/callback: email confirmation link exchanges the code for a session here
+// - /api/push/notify: authenticates itself (CRON_SECRET for Vercel Cron, user session for POST)
+const PUBLIC_ROUTES = ['/login', '/auth/callback', '/api/push/notify']
 
 export async function middleware(request: NextRequest) {
   const response = NextResponse.next({ request })
@@ -46,6 +50,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|manifest.json|icons).*)',
+    '/((?!_next/static|_next/image|favicon.ico|manifest.json|sw.js|icons).*)',
   ],
 }

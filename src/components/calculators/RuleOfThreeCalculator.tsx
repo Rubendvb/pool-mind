@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 
 type Field = "a" | "b" | "c" | "x";
 
@@ -68,18 +68,17 @@ export function RuleOfThreeCalculator() {
   });
   const [solveFor, setSolveFor] = useState<Field>("x");
 
-  useEffect(() => {
-    const empty = (Object.keys(values) as Field[]).filter((k) => values[k] === "");
-    if (empty.length === 1) setSolveFor(empty[0]);
-  }, [values]);
-
   const result = solve(values, solveFor);
   const displayResult =
     result !== null ? (Number.isInteger(result) ? result.toString() : result.toFixed(4).replace(/\.?0+$/, "")) : "";
 
   function set(field: Field) {
     return (v: string) => {
-      setValues((prev) => ({ ...prev, [field]: v }));
+      const next = { ...values, [field]: v };
+      setValues(next);
+      // When exactly one field is left empty, that's the one to solve for
+      const empty = (Object.keys(next) as Field[]).filter((k) => next[k] === "");
+      if (empty.length === 1) setSolveFor(empty[0]);
     };
   }
 

@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import type { Product, DosageRecommendation } from "@/types";
 import { confirmProductApplication } from "@/app/(app)/actions";
-import { calcApplicationCost, formatCurrency } from "@/lib/finance";
+import { calcApplicationCost, convertQuantity, formatCurrency } from "@/lib/finance";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 
@@ -21,6 +21,9 @@ export function ApplyDosageButton({ dosage, product, measurementId }: Props) {
   const [qty, setQty] = useState(String(dosage.amount));
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // One key per modal opening: retries/double-clicks of the same submission are
+  // deduplicated by the RPC instead of debiting stock twice.
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const [isPending, startTransition] = useTransition();
   const { toast } = useToast();
 
@@ -31,6 +34,7 @@ export function ApplyDosageButton({ dosage, product, measurementId }: Props) {
     setQty(String(dosage.amount));
     setNotes("");
     setError(null);
+    setIdempotencyKey(crypto.randomUUID());
     setOpen(true);
   }
 
@@ -39,7 +43,13 @@ export function ApplyDosageButton({ dosage, product, measurementId }: Props) {
       setError("Quantidade deve ser maior que zero");
       return;
     }
-    if (product.quantity !== null && qtyNum > product.quantity) {
+    // Dosage unit may differ from the stock unit (e.g. g vs kg) — compare in stock unit
+    const stockQty = convertQuantity(qtyNum, dosage.unit, product.unit);
+    if (stockQty === null) {
+      setError(`Não é possível converter ${dosage.unit} para ${product.unit}`);
+      return;
+    }
+    if (product.quantity !== null && stockQty > product.quantity) {
       setError(`Estoque insuficiente — disponível: ${product.quantity} ${product.unit}`);
       return;
     }
@@ -48,9 +58,9 @@ export function ApplyDosageButton({ dosage, product, measurementId }: Props) {
         product.id,
         qtyNum,
         dosage.unit,
-        cost,
         measurementId,
-        notes || null
+        notes || null,
+        idempotencyKey
       );
       if (result?.error) {
         setError(result.error);

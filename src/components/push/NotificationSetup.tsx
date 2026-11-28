@@ -1,19 +1,23 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 type Status = "idle" | "granted" | "denied" | "unsupported";
 
-export function NotificationSetup() {
-  const [status, setStatus] = useState<Status>("idle");
+// Browser capability/permission read without a setState-in-effect.
+// Server snapshot is "idle" so SSR and the first client render match.
+function readBrowserStatus(): Status {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return "unsupported";
+  if (Notification.permission === "granted") return "granted";
+  if (Notification.permission === "denied") return "denied";
+  return "idle";
+}
+const noopSubscribe = () => () => {};
 
-  useEffect(() => {
-    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-      setStatus("unsupported");
-      return;
-    }
-    if (Notification.permission === "granted") setStatus("granted");
-    else if (Notification.permission === "denied") setStatus("denied");
-  }, []);
+export function NotificationSetup() {
+  const detected = useSyncExternalStore(noopSubscribe, readBrowserStatus, () => "idle" as Status);
+  // Explicit user actions (subscribe/unsubscribe) override the detected state
+  const [override, setStatus] = useState<Status | null>(null);
+  const status = override ?? detected;
 
   async function subscribe() {
     const reg = await navigator.serviceWorker.ready;

@@ -9,6 +9,17 @@ function toBase(value: number, unit: string): number | null {
   return factor !== undefined ? value * factor : null;
 }
 
+// Converts a quantity between units of the same dimension (g↔kg, ml↔L).
+// Returns null for unknown units or mixed dimensions (mass ↔ volume).
+// Result is rounded to 3 decimals to match products.quantity numeric(10,2)/(10,3) columns.
+export function convertQuantity(value: number, from: string, to: string): number | null {
+  if (from === to) return value;
+  if (!(from in TO_BASE) || !(to in TO_BASE)) return null;
+  if (IS_MASS[from] !== IS_MASS[to]) return null;
+  const converted = (value * TO_BASE[from]) / TO_BASE[to];
+  return Math.round(converted * 1000) / 1000;
+}
+
 // Calculates the cost of applying `quantityUsed` [quantityUnit] of a product.
 // Returns null when the product has no price data or units are incompatible.
 export function calcApplicationCost(

@@ -38,7 +38,7 @@ export default async function TarefasPage() {
           <div className="glass p-6 text-center">
             <span className="text-3xl">✅</span>
             <p className="text-sm text-ocean-300 mt-2">Nenhuma tarefa cadastrada.</p>
-            <p className="text-xs text-ocean-400 mt-1">Toque em "+ Nova" para criar a primeira.</p>
+            <p className="text-xs text-ocean-400 mt-1">Toque em &ldquo;+ Nova&rdquo; para criar a primeira.</p>
           </div>
         )}
 

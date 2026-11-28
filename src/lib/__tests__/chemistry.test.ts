@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { buildParameters, calcDosages, overallStatus } from "../chemistry";
-import type { Measurement, Product } from "@/types";
+import { buildParameters, calcDosages, overallStatus, isIncomplete } from "../chemistry";
+import type { Measurement, Product, ProductDosageRule } from "@/types";
 
 // ─── helpers ───────────────────────────────────────────────────────────────
 
@@ -145,13 +145,44 @@ describe("calcDosages", () => {
   });
 
   describe("correção de pH", () => {
-    it("pH baixo → recomenda pH+", () => {
+    it("pH baixo sem produto → recomenda pH+ sem quantidade (bloqueado)", () => {
       const dosages = calcDosages(makeMeasurement({ ph: 7.0 }), volume);
       const rec = dosages.find((d) => d.product === "pH+ (Barrilha)");
       expect(rec).toBeDefined();
       expect(rec?.action).toBe("add");
-      expect(rec?.amount).toBeGreaterThan(0);
+      expect(rec?.amount).toBe(0);
+      expect(rec?.blockedReason).toBeDefined();
       expect(rec?.unit).toBe("g");
+    });
+
+    it("pH alto sem produto → bloqueado (sem regra linear genérica)", () => {
+      const rec = calcDosages(makeMeasurement({ ph: 8.0 }), volume)
+        .find((d) => d.product === "pH- (Ácido Muriático)");
+      expect(rec?.amount).toBe(0);
+      expect(rec?.blockedReason).toBeDefined();
+    });
+
+    it("pH+ com produto só com concentração (sem regra/fórmula) → continua bloqueado", () => {
+      const product = makeProduct({ name: "Barrilha", category: "ph_up", concentration: 99 });
+      const rec = calcDosages(makeMeasurement({ ph: 7.0 }), volume, [product])
+        .find((d) => d.product === "Barrilha");
+      expect(rec?.amount).toBe(0);
+      expect(rec?.blockedReason).toBeDefined();
+      expect(rec?.productId).toBe("prod-1");
+    });
+
+    it("pH- com regra do fabricante → calcula pela regra", () => {
+      const product = makeProduct({ id: "acid", name: "Redutor X", category: "ph_down", unit: "ml" });
+      const rule: ProductDosageRule = {
+        id: "r1", user_id: "user-1", product_id: "acid", name: "Rótulo",
+        usage_type: "ph_correction", amount: 100, unit: "ml",
+        reference_volume_liters: 10000, condition_label: null, notes: null,
+        is_active: true, created_at: new Date().toISOString(),
+      };
+      const rec = calcDosages(makeMeasurement({ ph: 8.0 }), 20000, [product], [rule])
+        .find((d) => d.product === "Redutor X");
+      expect(rec?.amount).toBe(200);
+      expect(rec?.blockedReason).toBeUndefined();
     });
 
     it("pH alto → recomenda pH-", () => {
@@ -227,11 +258,16 @@ describe("calcDosages", () => {
   });
 
   describe("dosagem proporcional ao volume", () => {
-    it("piscina 2× maior → dose 2× maior para pH+", () => {
+    it("piscina 2× maior → dose 2× maior para pH+ (fórmula do produto)", () => {
+      const product = makeProduct({
+        name: "pH+ Custom", category: "ph_up",
+        dosage_reference_amount: 20, dosage_reference_liters: 10000,
+        dosage_effect_value: 0.2, dosage_effect_type: "ph_delta",
+      });
       const m = makeMeasurement({ ph: 7.0 });
-      const dose10k = calcDosages(m, 10000).find((d) => d.product === "pH+ (Barrilha)")!;
-      const dose20k = calcDosages(m, 20000).find((d) => d.product === "pH+ (Barrilha)")!;
-      expect(dose20k.amount).toBeGreaterThan(dose10k.amount);
+      const dose10k = calcDosages(m, 10000, [product]).find((d) => d.product === "pH+ Custom")!;
+      const dose20k = calcDosages(m, 20000, [product]).find((d) => d.product === "pH+ Custom")!;
+      expect(dose20k.amount).toBe(dose10k.amount * 2);
     });
 
     it("piscina 2× maior → dose 2× maior para Triclorado", () => {
@@ -325,11 +361,11 @@ describe("calcDosages", () => {
         concentration: 45,
       });
       const m = makeMeasurement({ chlorine: 0.5 }); // delta = 0.5
-      // baseAmount = ceil((0.5/0.5)*10*(10000/10000)) = 10
-      // adjusted  = ceil(10 * (90/45)) = 20
+      // base (90%) = 0.5 ppm × 10 m³ ÷ 0.90 = 5.556 g
+      // adjusted   = ceil(5.556 × 90/45) = ceil(11.11) = 12
       const dosages = calcDosages(m, 10000, [product]);
       const rec = dosages.find((d) => d.product === "Cloro 45%");
-      expect(rec?.amount).toBe(20);
+      expect(rec?.amount).toBe(12);
     });
 
     it("produto sem fórmula e sem concentração usa quantidade genérica", () => {
@@ -341,6 +377,56 @@ describe("calcDosages", () => {
       const recProduct = withProduct.find((d) => d.product === "Cloro sem config")!;
       expect(recProduct.amount).toBe(recGeneric.amount);
     });
+  });
+});
+
+// ─── fórmulas estequiométricas (valores calculados à mão) ──────────────────
+
+describe("fórmulas estequiométricas dos fallbacks", () => {
+  it("cloro: 1 ppm em 10 m³ com tricloro 90% → ceil(10 ÷ 0,9) = 12 g", () => {
+    // chlorine 0.0 → target 1.0 (delta 1)
+    const rec = calcDosages(makeMeasurement({ chlorine: 0 }), 10000)
+      .find((d) => d.product === "Triclorado 90%");
+    expect(rec?.amount).toBe(12);
+  });
+
+  it("cloro: hipoclorito 65% → ceil(1 × 10 ÷ 0,65) = 16 g", () => {
+    const product = makeProduct({ name: "Hipo 65", concentration: 65 });
+    const rec = calcDosages(makeMeasurement({ chlorine: 0 }), 10000, [product])
+      .find((d) => d.product === "Hipo 65");
+    // 11.11 × 90/65 = 15.38 → 16
+    expect(rec?.amount).toBe(16);
+  });
+
+  it("alcalinidade: 60 → 100 ppm em 40 m³ → 40 × 40 × 1,68 = 2688 g", () => {
+    const rec = calcDosages(makeMeasurement({ alkalinity: 60 }), 40000)
+      .find((d) => d.product === "Bicarbonato de Sódio");
+    expect(rec?.amount).toBe(2688);
+  });
+
+  it("dureza: 150 → 200 ppm em 10 m³ → 50 × 10 × 1,11 = 555 g", () => {
+    const rec = calcDosages(makeMeasurement({ hardness: 150 }), 10000)
+      .find((d) => d.product === "Cloreto de Cálcio");
+    expect(rec?.amount).toBe(555);
+  });
+
+  it("produto com concentração 0 não causa divisão por zero (usa a fórmula de referência)", () => {
+    const product = makeProduct({ name: "Cloro zero", concentration: 0 });
+    const rec = calcDosages(makeMeasurement({ chlorine: 0 }), 10000, [product])
+      .find((d) => d.product === "Cloro zero");
+    expect(rec?.amount).toBe(12);
+  });
+});
+
+// ─── isIncomplete ──────────────────────────────────────────────────────────
+
+describe("isIncomplete", () => {
+  it("dureza não medida → incompleto", () => {
+    expect(isIncomplete(buildParameters(makeMeasurement({ hardness: null })))).toBe(true);
+  });
+
+  it("todos medidos → completo", () => {
+    expect(isIncomplete(buildParameters(makeMeasurement()))).toBe(false);
   });
 });
 

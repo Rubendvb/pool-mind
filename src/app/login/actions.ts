@@ -1,10 +1,13 @@
 "use server";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { parseForm } from "@/lib/validation/common";
+import { signInSchema, signUpSchema } from "@/lib/validation/schemas";
 
 export async function signInWithEmail(formData: FormData) {
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
+  const input = parseForm(signInSchema, formData);
+  if (!input.ok) return { error: input.error };
+  const { email, password } = input.data;
   const supabase = await createClient();
 
   const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -13,8 +16,9 @@ export async function signInWithEmail(formData: FormData) {
 }
 
 export async function signUpWithEmail(formData: FormData) {
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
+  const input = parseForm(signUpSchema, formData);
+  if (!input.ok) return { error: input.error };
+  const { email, password } = input.data;
   const supabase = await createClient();
 
   const { error } = await supabase.auth.signUp({

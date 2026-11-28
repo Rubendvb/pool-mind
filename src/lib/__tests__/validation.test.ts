@@ -1,0 +1,208 @@
+import { describe, it, expect } from "vitest";
+import { parse, parseForm } from "../validation/common";
+import {
+  applicationSchema,
+  createPoolSchema,
+  dosageRuleSchema,
+  measurementSchema,
+  newMeasurementSchema,
+  poolVolumeSchema,
+  productSchema,
+  signUpSchema,
+  taskSchema,
+} from "../validation/schemas";
+
+function form(entries: Record<string, string>): FormData {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(entries)) fd.set(k, v);
+  return fd;
+}
+
+const UUID = "3f2b8c1e-5d4a-4e6b-9c7d-1a2b3c4d5e6f";
+
+describe("measurementSchema", () => {
+  const valid = { ph: "7.4", chlorine: "1.5", alkalinity: "100", hardness: "", notes: "", measured_at: "" };
+
+  it("converte strings do formulário e normaliza vazios", () => {
+    const r = parseForm(measurementSchema, form(valid));
+    expect(r).toEqual({
+      ok: true,
+      data: { ph: 7.4, chlorine: 1.5, alkalinity: 100, hardness: null, notes: null, measured_at: undefined },
+    });
+  });
+
+  it("aceita vírgula decimal (teclado pt-BR)", () => {
+    const r = parseForm(measurementSchema, form({ ...valid, ph: "7,2" }));
+    expect(r.ok && r.data.ph).toBe(7.2);
+  });
+
+  it("arredonda alcalinidade e dureza (colunas integer)", () => {
+    const r = parseForm(measurementSchema, form({ ...valid, alkalinity: "85.6", hardness: "210.4" }));
+    expect(r.ok && r.data.alkalinity).toBe(86);
+    expect(r.ok && r.data.hardness).toBe(210);
+  });
+
+  it("pH fora de 0–14 → erro", () => {
+    const r = parseForm(measurementSchema, form({ ...valid, ph: "15" }));
+    expect(r).toEqual({ ok: false, error: "pH deve ser no máximo 14" });
+  });
+
+  it("pH vazio → erro (campo obrigatório)", () => {
+    const r = parseForm(measurementSchema, form({ ...valid, ph: "" }));
+    expect(r.ok).toBe(false);
+  });
+
+  it("texto não numérico → erro", () => {
+    const r = parseForm(measurementSchema, form({ ...valid, chlorine: "abc" }));
+    expect(r.ok).toBe(false);
+  });
+
+  it("data no futuro → erro", () => {
+    const future = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    const r = parseForm(measurementSchema, form({ ...valid, measured_at: future }));
+    expect(r).toEqual({ ok: false, error: "A data da medição não pode estar no futuro" });
+  });
+
+  it("data ISO passada → aceita", () => {
+    const past = new Date(Date.now() - 3600 * 1000).toISOString();
+    const r = parseForm(measurementSchema, form({ ...valid, measured_at: past }));
+    expect(r.ok && r.data.measured_at).toBe(past);
+  });
+
+  it("nova medição exige volume da piscina > 0", () => {
+    const r = parseForm(newMeasurementSchema, form({ ...valid, pool_volume: "0" }));
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe("poolVolumeSchema", () => {
+  it("arredonda volume decimal (coluna integer)", () => {
+    expect(parse(poolVolumeSchema, 15079.64)).toEqual({ ok: true, data: 15080 });
+  });
+
+  it("volume que arredonda para 0 → erro", () => {
+    expect(parse(poolVolumeSchema, 0.3).ok).toBe(false);
+  });
+
+  it("volume absurdo (typo) → erro", () => {
+    expect(parse(poolVolumeSchema, 50_000_000).ok).toBe(false);
+  });
+
+  it("NaN → erro", () => {
+    expect(parse(poolVolumeSchema, NaN).ok).toBe(false);
+  });
+});
+
+describe("createPoolSchema", () => {
+  it("tipo fora do enum → erro", () => {
+    const r = parseForm(createPoolSchema, form({ name: "Casa", volume: "30000", type: "azulejo" }));
+    expect(r).toEqual({ ok: false, error: "Tipo de piscina inválido" });
+  });
+
+  it("nome só com espaços → erro", () => {
+    const r = parseForm(createPoolSchema, form({ name: "   ", volume: "30000", type: "vinil" }));
+    expect(r).toEqual({ ok: false, error: "Nome da piscina é obrigatório" });
+  });
+});
+
+describe("productSchema", () => {
+  const base = { name: " Cloro HTH ", category: "chlorine", unit: "kg" };
+
+  it("campos opcionais vazios viram null; nome é aparado", () => {
+    const r = parseForm(productSchema, form({ ...base, concentration: "", price_unit: "", expiration_date: "" }));
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.data.name).toBe("Cloro HTH");
+      expect(r.data.concentration).toBeNull();
+      expect(r.data.price_unit).toBeNull();
+      expect(r.data.expiration_date).toBeNull();
+    }
+  });
+
+  it("concentração acima de 100% → erro", () => {
+    const r = parseForm(productSchema, form({ ...base, concentration: "120" }));
+    expect(r.ok).toBe(false);
+  });
+
+  it("fórmula de dosagem parcial → erro explicando o que falta", () => {
+    const r = parseForm(productSchema, form({ ...base, dosage_reference_amount: "10" }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/Fórmula de dosagem incompleta/);
+  });
+
+  it("fórmula de dosagem completa → ok", () => {
+    const r = parseForm(productSchema, form({
+      ...base, dosage_reference_amount: "10", dosage_reference_liters: "10000", dosage_effect_value: "0.5",
+    }));
+    expect(r.ok).toBe(true);
+  });
+
+  it("categoria desconhecida → erro", () => {
+    expect(parseForm(productSchema, form({ ...base, category: "acid" })).ok).toBe(false);
+  });
+
+  it("validade em formato inválido → erro", () => {
+    expect(parseForm(productSchema, form({ ...base, expiration_date: "31/12/2026" })).ok).toBe(false);
+  });
+});
+
+describe("dosageRuleSchema", () => {
+  it("quantidade zero → erro", () => {
+    const r = parseForm(dosageRuleSchema, form({
+      name: "Manutenção", usage_type: "maintenance", amount: "0", unit: "g", reference_volume_liters: "1000",
+    }));
+    expect(r).toEqual({ ok: false, error: "Quantidade deve ser maior que zero" });
+  });
+});
+
+describe("taskSchema", () => {
+  it("aceita frequência 'unica'", () => {
+    const r = parseForm(taskSchema, form({ title: "Trocar areia", category: "piscina", frequency: "unica", next_due: "2026-12-01" }));
+    expect(r.ok).toBe(true);
+  });
+
+  it("data inválida → erro", () => {
+    const r = parseForm(taskSchema, form({ title: "X", category: "casa", frequency: "semanal", next_due: "amanhã" }));
+    expect(r).toEqual({ ok: false, error: "Data inválida" });
+  });
+});
+
+describe("applicationSchema", () => {
+  const valid = { productId: UUID, quantityUsed: 500, unit: "g", measurementId: null, notes: null, idempotencyKey: UUID };
+
+  it("entrada válida → ok", () => {
+    expect(parse(applicationSchema, valid).ok).toBe(true);
+  });
+
+  it("quantidade negativa → erro", () => {
+    expect(parse(applicationSchema, { ...valid, quantityUsed: -1 }).ok).toBe(false);
+  });
+
+  it("id que não é UUID → erro", () => {
+    expect(parse(applicationSchema, { ...valid, productId: "1; drop table" })).toEqual({
+      ok: false,
+      error: "Identificador inválido",
+    });
+  });
+});
+
+describe("signUpSchema", () => {
+  it("normaliza e-mail (trim + minúsculas)", () => {
+    const r = parseForm(signUpSchema, form({ email: "  User@Example.COM ", password: "segredo1" }));
+    expect(r.ok && r.data.email).toBe("user@example.com");
+  });
+
+  it("senha curta → erro", () => {
+    const r = parseForm(signUpSchema, form({ email: "a@b.com", password: "123" }));
+    expect(r).toEqual({ ok: false, error: "A senha deve ter pelo menos 6 caracteres" });
+  });
+});
+
+describe("builders aceitam null (argumentos diretos das actions)", () => {
+  it("notes null → null", () => {
+    const r = parse(applicationSchema, {
+      productId: UUID, quantityUsed: 1, unit: "g", measurementId: null, notes: null, idempotencyKey: UUID,
+    });
+    expect(r.ok && r.data.notes).toBeNull();
+  });
+});
