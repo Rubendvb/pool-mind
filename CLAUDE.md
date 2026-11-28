@@ -119,6 +119,7 @@ Aplicadas pelo SQL Editor do Supabase, em ordem (lista completa no README). Dest
 - `012_measurements_v2_catalog.sql` — `measurements.total_chlorine/cya/temperature`, `products.catalog_key`
 - `013_pool_geometry_photos.sql` — geometria da piscina, revestimentos novos, bucket privado `measurement-photos`
 - `014_treatment_plans.sql` — `treatment_plans` (1 ativo por piscina) e `treatment_steps`; RLS checa posse da piscina/produto; só colunas de execução são atualizáveis (grants por coluna); sem DELETE
+- `016_equipment.sql` — `pool_equipment` (tipo e piscina fixos após criar; grants por coluna), `filter_pressure_logs` (sempre em kgf/cm²), `equipment_maintenance_logs`, `pump_runtime_logs` (1 por dia; total somado na view `pump_runtime_totals`, `security_invoker`); RLS checa posse via piscina e o tipo do equipamento; logs append-only (sem UPDATE, só DELETE)
 
 ---
 
@@ -203,6 +204,11 @@ Fase 10 ✅ concluída (requer aplicar a migration `014_treatment_plans.sql`):
 - Diagnóstico em `/diagnostico`: árvores declarativas em `src/lib/diagnosis/trees.ts` + interpretador `runDiagnosis` (água verde, turva/metais, cloraminas, oleosidade). Nunca calcula dose: encaminha para o plano. Suspeita de metais → `noShock`
 - Dashboard: atalho do plano, link do diagnóstico e card de CYA estimado (`CyaEstimateCard`). Com plano ativo, o "Aplicar" do `DosageCard` vira link para o plano (evita débito duplo)
 
-Próxima: Fase 11 — Equipamentos e hidráulica.
+Fase 11 ✅ concluída (requer aplicar a migration `016_equipment.sql`):
+- Equipamentos em `/piscinas/[id]/equipamentos` (bomba, filtro, válvula, tratamento, aquecedor): cadastro, pressão do filtro, manutenções, horas de bomba e tarefas sugeridas (presets viram tarefas normais `piscina`; sem mudar o schema de `tasks`). Actions em `piscinas/[id]/equipamentos/actions.ts` checam posse da piscina/equipamento antes de gravar
+- Domínio puro em `src/lib/equipment/`: `calcFiltration` (nominal = menor vazão entre bomba e filtro, otimista; efetiva só com vazão medida — sem fator de perda inventado), `flowFromBucketTest`, `pressureStatus` (alerta com filtro limpo + `BACKWASH_PRESSURE_RISE_KGF`; sem pressão de referência não há alerta), `pumpHours`, catálogo/presets e as 6 posições da válvula. Valores em `references.ts` (`EQUIPMENT_REFS_VERSION`) são **referência — validar**
+- `/piscinas/[id]/filtracao` (calculadora + horas de bomba) e `/piscinas/[id]/valvula` (diagrama SVG por posição + alerta fixo "SEMPRE DESLIGUE A BOMBA…"). Detalhes da piscina linkam as três e avisam filtro com pressão alta
 
-> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/`, `lib/photos*.ts`, `app/(app)/plano/`, `app/(app)/diagnostico/`, `components/{treatment,diagnosis}/`, `lib/treatment/` e `lib/diagnosis/`.
+Próxima: Fase 12 — Multi-tenant + compartilhamento (migration 017).
+
+> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/`, `lib/photos*.ts`, `app/(app)/plano/`, `app/(app)/diagnostico/`, `components/{treatment,diagnosis}/`, `lib/treatment/`, `lib/diagnosis/`, `app/(app)/piscinas/[id]/{equipamentos,filtracao,valvula}/`, `components/equipment/` e `lib/equipment/`.

@@ -1,3 +1,5 @@
+import type { EquipmentKind, FilterMedia, TreatmentKind, MaintenanceKind } from "@/lib/equipment/catalog";
+
 /** Lining (revestimento). vinil/fibra use the lower hardness range. */
 export type PoolType = "vinil" | "fibra" | "alvenaria" | "azulejo" | "pastilha" | "pintura" | "outro";
 
@@ -254,4 +256,58 @@ export interface TreatmentStep {
 
 export interface TreatmentPlanWithSteps extends TreatmentPlan {
   steps: TreatmentStep[];
+}
+
+// ─── Equipment (migration 016) ──────────────────────────────────────────────
+
+export type {
+  EquipmentKind,
+  FilterMedia,
+  TreatmentKind,
+  MaintenanceKind,
+} from "@/lib/equipment/catalog";
+
+
+export interface PoolEquipment {
+  id: string;
+  user_id: string;
+  pool_id: string;
+  kind: EquipmentKind;
+  name: string;
+  brand: string | null;
+  model: string | null;
+  nominal_flow_m3h: number | null;
+  power_cv: number | null;
+  hour_meter_offset: number;
+  filter_media: FilterMedia | null;
+  filter_max_flow_m3h: number | null;
+  clean_pressure_kgf: number | null;
+  treatment_kind: TreatmentKind | null;
+  installed_at: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface FilterPressureLog {
+  id: string;
+  equipment_id: string;
+  pressure_kgf: number;
+  measured_at: string;
+  notes: string | null;
+}
+
+export interface MaintenanceLog {
+  id: string;
+  equipment_id: string;
+  kind: MaintenanceKind;
+  performed_at: string;
+  notes: string | null;
+}
+
+export interface PumpRuntimeLog {
+  id: string;
+  equipment_id: string;
+  run_date: string;
+  hours: number;
+  notes: string | null;
 }

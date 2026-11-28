@@ -5,3 +5,4 @@ export { getMeasurements, getPhotoUrls } from "./measurements";
 export { getProducts, getDosageRules, getApplications } from "./products";
 export { getTasks } from "./tasks";
 export { getActivePlan, getCarryOverSteps, getPlan, getPlanHistory, getCyaApplications, getLastCyaMeasurement } from "./treatment";
+export { getEquipment, getEquipmentLogs, type EquipmentLogs } from "./equipment";

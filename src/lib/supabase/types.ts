@@ -374,8 +374,142 @@ export interface Database {
         };
         Relationships: [];
       };
+      // Migration 016 — equipment and hydraulics
+      pool_equipment: {
+        Row: {
+          id: string;
+          user_id: string;
+          pool_id: string;
+          kind: "pump" | "filter" | "valve" | "treatment" | "heater" | "other";
+          name: string;
+          brand: string | null;
+          model: string | null;
+          nominal_flow_m3h: number | null;
+          power_cv: number | null;
+          hour_meter_offset: number;
+          filter_media: "areia" | "vidro" | "zeolita" | "cartucho" | "diatomacea" | "outro" | null;
+          filter_max_flow_m3h: number | null;
+          clean_pressure_kgf: number | null;
+          treatment_kind: "clorador_pastilha" | "gerador_sal" | "ozonio" | "uv" | "ionizador" | "outro" | null;
+          installed_at: string | null;
+          notes: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          pool_id: string;
+          kind: "pump" | "filter" | "valve" | "treatment" | "heater" | "other";
+          name: string;
+          brand?: string | null;
+          model?: string | null;
+          nominal_flow_m3h?: number | null;
+          power_cv?: number | null;
+          hour_meter_offset?: number;
+          filter_media?: "areia" | "vidro" | "zeolita" | "cartucho" | "diatomacea" | "outro" | null;
+          filter_max_flow_m3h?: number | null;
+          clean_pressure_kgf?: number | null;
+          treatment_kind?: "clorador_pastilha" | "gerador_sal" | "ozonio" | "uv" | "ionizador" | "outro" | null;
+          installed_at?: string | null;
+          notes?: string | null;
+          created_at?: string;
+        };
+        // Column-level grants: pool and kind are fixed after creation
+        Update: {
+          name?: string;
+          brand?: string | null;
+          model?: string | null;
+          nominal_flow_m3h?: number | null;
+          power_cv?: number | null;
+          hour_meter_offset?: number;
+          filter_media?: "areia" | "vidro" | "zeolita" | "cartucho" | "diatomacea" | "outro" | null;
+          filter_max_flow_m3h?: number | null;
+          clean_pressure_kgf?: number | null;
+          treatment_kind?: "clorador_pastilha" | "gerador_sal" | "ozonio" | "uv" | "ionizador" | "outro" | null;
+          installed_at?: string | null;
+          notes?: string | null;
+        };
+        Relationships: [];
+      };
+      filter_pressure_logs: {
+        Row: {
+          id: string;
+          user_id: string;
+          equipment_id: string;
+          pressure_kgf: number;
+          measured_at: string;
+          notes: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          equipment_id: string;
+          pressure_kgf: number;
+          measured_at?: string;
+          notes?: string | null;
+          created_at?: string;
+        };
+        // Append-only (no UPDATE grant)
+        Update: Record<never, never>;
+        Relationships: [];
+      };
+      equipment_maintenance_logs: {
+        Row: {
+          id: string;
+          user_id: string;
+          equipment_id: string;
+          kind: "backwash" | "rinse" | "cartridge_clean" | "media_change" | "basket_clean" | "service" | "other";
+          performed_at: string;
+          notes: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          equipment_id: string;
+          kind: "backwash" | "rinse" | "cartridge_clean" | "media_change" | "basket_clean" | "service" | "other";
+          performed_at?: string;
+          notes?: string | null;
+          created_at?: string;
+        };
+        Update: Record<never, never>;
+        Relationships: [];
+      };
+      pump_runtime_logs: {
+        Row: {
+          id: string;
+          user_id: string;
+          equipment_id: string;
+          run_date: string;
+          hours: number;
+          notes: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          equipment_id: string;
+          run_date: string;
+          hours: number;
+          notes?: string | null;
+          created_at?: string;
+        };
+        Update: Record<never, never>;
+        Relationships: [];
+      };
     };
-    Views: Record<never, never>;
+    Views: {
+      // Migration 016 — sum of pump_runtime_logs per equipment (security_invoker)
+      pump_runtime_totals: {
+        Row: {
+          equipment_id: string;
+          logged_hours: number;
+          days: number;
+        };
+        Relationships: [];
+      };
+    };
     Functions: {
       apply_product_usage: {
         Args: {

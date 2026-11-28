@@ -12,6 +12,16 @@ import {
 import { CATALOG_KEYS, getCatalogItem } from "@/lib/chemistry/catalog";
 import { validateDoseTable, type DoseTablePoint } from "@/lib/chemistry/doseTable";
 import { calcPoolGeometry, POOL_SHAPES } from "@/lib/calculators/volume";
+import {
+  EQUIPMENT_KINDS,
+  FILTER_MEDIA,
+  MAINTENANCE_KINDS,
+  PRESSURE_UNITS,
+  TASK_PRESET_KEYS,
+  TREATMENT_KINDS,
+  toKgf,
+} from "@/lib/equipment";
+import { getTodayBrazil } from "@/lib/utils/date";
 
 // Enum values mirror the CHECK constraints in supabase/migrations and the unions in src/types.
 export const POOL_TYPES = ["vinil", "fibra", "alvenaria", "azulejo", "pastilha", "pintura", "outro"] as const;
@@ -291,3 +301,103 @@ export const completeStepSchema = z
     error: "Informe a quantidade aplicada",
     path: ["quantity"],
   });
+
+// ─── Equipment (migration 016) ────────────────────────────────────────────
+
+/**
+ * Equipment create/update. Specs irrelevant to the kind are cleared, so a pump
+ * never carries a filter pressure and vice versa. The clean pressure is typed in
+ * any unit and stored in kgf/cm².
+ */
+export const equipmentSchema = z
+  .object({
+    kind: z.enum(EQUIPMENT_KINDS, { error: "Tipo de equipamento inválido" }),
+    name: requiredText("Nome do equipamento", 80),
+    brand: optionalText("Marca", 80),
+    model: optionalText("Modelo", 80),
+    nominal_flow_m3h: optionalNumber("Vazão nominal", { positive: true, max: 500 }),
+    power_cv: optionalNumber("Potência", { positive: true, max: 50 }),
+    hour_meter_offset: optionalNumber("Horas acumuladas", { min: 0, max: 200_000 }),
+    filter_media: optionalEnum(FILTER_MEDIA, "Elemento filtrante"),
+    filter_max_flow_m3h: optionalNumber("Vazão máxima do filtro", { positive: true, max: 500 }),
+    clean_pressure: optionalNumber("Pressão de filtro limpo", { min: 0, max: 150 }),
+    pressure_unit: z.preprocess(
+      (v) => (v === undefined || v === null || v === "" ? "kgf" : v),
+      z.enum(PRESSURE_UNITS, { error: "Unidade de pressão inválida" })
+    ),
+    treatment_kind: optionalEnum(TREATMENT_KINDS, "Tipo de tratamento"),
+    installed_at: optionalDate("Data de instalação"),
+    notes: optionalText("Observações", 500),
+  })
+  .transform((e, ctx) => {
+    const isPump = e.kind === "pump";
+    const isFilter = e.kind === "filter";
+    const cleanKgf = isFilter && e.clean_pressure !== null ? toKgf(e.clean_pressure, e.pressure_unit) : null;
+    if (cleanKgf !== null && cleanKgf > 10) {
+      ctx.addIssue({ code: "custom", message: "Pressão de filtro limpo muito alta: confira o valor e a unidade" });
+      return z.NEVER;
+    }
+    return {
+      kind: e.kind,
+      name: e.name,
+      brand: e.brand,
+      model: e.model,
+      nominal_flow_m3h: isPump ? e.nominal_flow_m3h : null,
+      power_cv: isPump ? e.power_cv : null,
+      hour_meter_offset: isPump ? (e.hour_meter_offset ?? 0) : 0,
+      filter_media: isFilter ? e.filter_media : null,
+      filter_max_flow_m3h: isFilter ? e.filter_max_flow_m3h : null,
+      clean_pressure_kgf: cleanKgf,
+      treatment_kind: e.kind === "treatment" ? e.treatment_kind : null,
+      installed_at: e.installed_at,
+      notes: e.notes,
+    };
+  });
+
+const loggedAt = (label: string) =>
+  z
+    .preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+      z.iso.datetime({ offset: true, error: `${label} inválida` }).optional()
+    )
+    .refine((v) => v === undefined || new Date(v).getTime() <= Date.now() + FUTURE_TOLERANCE_MS, {
+      error: `${label} não pode estar no futuro`,
+    });
+
+export const pressureLogSchema = z
+  .object({
+    pressure: requiredNumber("Pressão", { min: 0, max: 150 }),
+    pressure_unit: z.preprocess(
+      (v) => (v === undefined || v === null || v === "" ? "kgf" : v),
+      z.enum(PRESSURE_UNITS, { error: "Unidade de pressão inválida" })
+    ),
+    measured_at: loggedAt("Data da leitura"),
+    notes: optionalText("Observações", 300),
+  })
+  .transform((p, ctx) => {
+    const pressure_kgf = toKgf(p.pressure, p.pressure_unit);
+    if (pressure_kgf > 10) {
+      ctx.addIssue({ code: "custom", message: "Pressão muito alta: confira o valor e a unidade" });
+      return z.NEVER;
+    }
+    return { pressure_kgf, measured_at: p.measured_at, notes: p.notes };
+  });
+
+export const maintenanceLogSchema = z.object({
+  kind: z.enum(MAINTENANCE_KINDS, { error: "Tipo de manutenção inválido" }),
+  performed_at: loggedAt("Data da manutenção"),
+  notes: optionalText("Observações", 300),
+});
+
+export const runtimeLogSchema = z.object({
+  run_date: z.iso
+    .date({ error: "Data inválida" })
+    .refine((d) => d <= getTodayBrazil(), { error: "A data não pode estar no futuro" }),
+  hours: requiredNumber("Horas de funcionamento", { positive: true, max: 24 }),
+  notes: optionalText("Observações", 300),
+});
+
+export const equipmentTaskSchema = z.object({
+  equipmentId: idSchema,
+  preset: z.enum(TASK_PRESET_KEYS, { error: "Tarefa sugerida inválida" }),
+});

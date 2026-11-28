@@ -155,7 +155,7 @@ _Detalhamento completo, bugs, modelo de dados, motor químico v2 e critérios de
 | 8 — Motor químico v2 ✅ | `src/lib/chemistry/` determinístico, fórmulas estequiométricas, bloqueio sem ficha técnica, faixas versionadas, catálogo de produtos, aviso legal | 7 | Alta |
 | 9 — Piscina completa + multi-piscina ✅ | Geometria persistida, seletor de piscina, detalhes, fotos, onboarding | 7 | Média |
 | 10 — Plano de tratamento + diagnóstico ✅ | Plano passo a passo com temporizadores, árvores de diagnóstico, controle de CYA (migration 014) | 8 | Alta |
-| 11 — Equipamentos e hidráulica | Equipamentos, filtração, válvula seletora, pressão e retrolavagem | 9 | Média |
+| 11 — Equipamentos e hidráulica ✅ | Equipamentos, filtração nominal × efetiva, válvula seletora, pressão e retrolavagem, horas de bomba, tarefas sugeridas (migration 016) | 9 | Média |
 | 12 — Multi-tenant | Organizations, memberships, papéis, compartilhamento | 9 | Alta |
 | 13 — B2B campo | CRM, agenda, atendimento offline, PDF, WhatsApp | 12 | Alta |
 | 14 — ERP | Lotes, movimentações, custo da visita, orçamentos, equipe | 13 | Alta |

@@ -3,6 +3,11 @@ import { parse, parseForm } from "../validation/common";
 import {
   applicationSchema,
   completeStepSchema,
+  equipmentSchema,
+  equipmentTaskSchema,
+  maintenanceLogSchema,
+  pressureLogSchema,
+  runtimeLogSchema,
   poolSchema,
   dosageRuleSchema,
   measurementSchema,
@@ -337,5 +342,75 @@ describe("completeStepSchema", () => {
   it("rejeita modo e id inválidos", () => {
     expect(parse(completeStepSchema, { stepId, mode: "delete" }).ok).toBe(false);
     expect(parse(completeStepSchema, { stepId: "x", mode: "skip" }).ok).toBe(false);
+  });
+});
+
+// ─── Equipment (migration 016) ──────────────────────────────────────────────
+
+describe("equipmentSchema", () => {
+  it("clears specs that don't belong to the kind", () => {
+    const r = equipmentSchema.safeParse({
+      kind: "pump",
+      name: "Bomba 1/2 cv",
+      nominal_flow_m3h: "6,5",
+      filter_media: "areia",
+      clean_pressure: "0.8",
+      treatment_kind: "uv",
+    });
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.data).toMatchObject({
+      nominal_flow_m3h: 6.5,
+      filter_media: null,
+      clean_pressure_kgf: null,
+      treatment_kind: null,
+      hour_meter_offset: 0,
+    });
+  });
+
+  it("converts the clean pressure to kgf/cm²", () => {
+    const r = equipmentSchema.safeParse({ kind: "filter", name: "Filtro", clean_pressure: "12", pressure_unit: "psi" });
+    expect(r.success && r.data.clean_pressure_kgf).toBe(0.84);
+  });
+
+  it("rejects an implausible pressure after conversion", () => {
+    const r = equipmentSchema.safeParse({ kind: "filter", name: "Filtro", clean_pressure: "15", pressure_unit: "kgf" });
+    expect(r.success).toBe(false);
+  });
+
+  it("rejects an unknown kind", () => {
+    expect(equipmentSchema.safeParse({ kind: "robot", name: "X" }).success).toBe(false);
+  });
+});
+
+describe("equipment log schemas", () => {
+  it("pressure in bar is stored in kgf/cm²", () => {
+    const r = pressureLogSchema.safeParse({ pressure: "1", pressure_unit: "bar" });
+    expect(r.success && r.data.pressure_kgf).toBe(1.02);
+  });
+
+  it("pressure reading can't be in the future", () => {
+    const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    expect(pressureLogSchema.safeParse({ pressure: "1", measured_at: future }).success).toBe(false);
+  });
+
+  it("runtime hours are limited to 24 per day", () => {
+    expect(runtimeLogSchema.safeParse({ run_date: "2026-11-01", hours: "25" }).success).toBe(false);
+    expect(runtimeLogSchema.safeParse({ run_date: "2026-11-01", hours: "8" }).success).toBe(true);
+  });
+
+  it("runtime date can't be in the future", () => {
+    expect(runtimeLogSchema.safeParse({ run_date: "2999-01-01", hours: "8" }).success).toBe(false);
+  });
+
+  it("maintenance kind mirrors the CHECK constraint", () => {
+    expect(maintenanceLogSchema.safeParse({ kind: "backwash" }).success).toBe(true);
+    expect(maintenanceLogSchema.safeParse({ kind: "wash_car" }).success).toBe(false);
+  });
+
+  it("task preset must be known", () => {
+    const equipmentId = "8b1e0f3a-4c2d-4e5f-9a6b-7c8d9e0f1a2b";
+    expect(equipmentTaskSchema.safeParse({ equipmentId, preset: "backwash" }).success).toBe(true);
+    expect(equipmentTaskSchema.safeParse({ equipmentId, preset: "nope" }).success).toBe(false);
   });
 });
