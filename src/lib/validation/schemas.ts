@@ -10,6 +10,7 @@ import {
   UNITS,
 } from "./common";
 import { CATALOG_KEYS, getCatalogItem } from "@/lib/chemistry/catalog";
+import { validateDoseTable, type DoseTablePoint } from "@/lib/chemistry/doseTable";
 import { calcPoolGeometry, POOL_SHAPES } from "@/lib/calculators/volume";
 
 // Enum values mirror the CHECK constraints in supabase/migrations and the unions in src/types.
@@ -188,15 +189,50 @@ export const productSchema = z
     error: "O produto de referência não corresponde à categoria escolhida",
   });
 
-export const dosageRuleSchema = z.object({
-  name: requiredText("Nome da regra", 80),
-  usage_type: z.enum(DOSAGE_USAGE_TYPES, { error: "Tipo de uso inválido" }),
-  amount: requiredNumber("Quantidade", { positive: true }),
-  unit: z.enum(UNITS, { error: "Unidade inválida" }),
-  reference_volume_liters: requiredNumber("Volume de referência", { positive: true }),
-  condition_label: optionalText("Condição", 120),
-  notes: optionalText("Observações", 500),
-});
+// Manufacturer table sent as JSON ([{ reading, amount }]); blank/absent → null (fixed amount)
+const doseTableField = z
+  .preprocess((v) => {
+    if (v === null || v === undefined || (typeof v === "string" && v.trim() === "")) return null;
+    if (typeof v !== "string") return v;
+    try {
+      return JSON.parse(v);
+    } catch {
+      return "invalid";
+    }
+  }, z.unknown())
+  .transform((v, ctx): DoseTablePoint[] | null => {
+    if (v === null) return null;
+    const points = Array.isArray(v)
+      ? v.map((p) => ({ reading: Number(p?.reading), amount: Number(p?.amount) }))
+      : [];
+    const r = validateDoseTable(points);
+    if (!r.ok) {
+      ctx.addIssue({ code: "custom", message: Array.isArray(v) ? r.error : "Tabela inválida" });
+      return z.NEVER;
+    }
+    return r.points;
+  });
+
+export const dosageRuleSchema = z
+  .object({
+    name: requiredText("Nome da regra", 80),
+    usage_type: z.enum(DOSAGE_USAGE_TYPES, { error: "Tipo de uso inválido" }),
+    amount: optionalNumber("Quantidade", { positive: true }),
+    unit: z.enum(UNITS, { error: "Unidade inválida" }),
+    reference_volume_liters: requiredNumber("Volume de referência", { positive: true }),
+    dose_table: doseTableField,
+    condition_label: optionalText("Condição", 120),
+    notes: optionalText("Observações", 500),
+  })
+  .transform((r, ctx) => {
+    // With a table, `amount` stores its largest dose (display/back-compat; column is NOT NULL)
+    const amount = r.dose_table ? Math.max(...r.dose_table.map((p) => p.amount)) : r.amount;
+    if (amount === null) {
+      ctx.addIssue({ code: "custom", message: "Quantidade é obrigatória" });
+      return z.NEVER;
+    }
+    return { ...r, amount };
+  });
 
 // ─── Applications ─────────────────────────────────────────────────────────
 

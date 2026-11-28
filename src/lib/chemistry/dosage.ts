@@ -19,6 +19,7 @@ import {
   type PhItem,
 } from "./catalog";
 import { acidDemand, isCarbonateError, sodaAshDemand } from "./carbonate";
+import { interpolateDoseTable, sortDoseTable } from "./doseTable";
 import { ENGINE_VERSION, TRICHLOR_CYA_PER_PPM_CL } from "./constants";
 import { combinedChlorine } from "./parameters";
 import { resolveRanges, type ResolvedRanges } from "./ranges";
@@ -134,7 +135,35 @@ function findRule(rules: ProductDosageRule[], productId: string, usageType: Dosa
 
 // ─── Tier 1 & 2 ────────────────────────────────────────────────────────────
 
-function fromRule(rule: ProductDosageRule, p: Product, ctx: Ctx): Outcome {
+/** Current reading of the parameter a correction acts on (for manufacturer tables) */
+function currentReading(effect: CatalogEffect, m: Measurement): number | null {
+  switch (effect) {
+    case "alkalinity_up":
+      return m.alkalinity;
+    case "ph_up":
+    case "ph_down":
+      return m.ph;
+    case "chlorine":
+      return m.chlorine;
+    case "hardness_up":
+      return m.hardness ?? null;
+    case "stabilizer":
+      return m.cya ?? null;
+  }
+}
+
+const READING_LABEL: Record<CatalogEffect, string> = {
+  alkalinity_up: "Alcalinidade medida (ppm)",
+  ph_up: "pH medido",
+  ph_down: "pH medido",
+  hardness_up: "Dureza medida (ppm)",
+  chlorine: "Cloro livre medido (mg/L)",
+  stabilizer: "Estabilizante medido (ppm)",
+};
+
+function fromRule(rule: ProductDosageRule, p: Product, effect: CatalogEffect, ctx: Ctx): Outcome {
+  if (rule.dose_table && rule.dose_table.length >= 2) return fromRuleTable(rule, rule.dose_table, p, effect, ctx);
+
   const amount = Math.ceil((ctx.volumeLiters / rule.reference_volume_liters) * rule.amount);
   return {
     amount,
@@ -151,6 +180,64 @@ function fromRule(rule: ProductDosageRule, p: Product, ctx: Ctx): Outcome {
       },
       ctx.ranges,
       { assumptions: ["Regra cadastrada por você a partir do rótulo do fabricante."] }
+    ),
+  };
+}
+
+function fromRuleTable(
+  rule: ProductDosageRule,
+  table: NonNullable<ProductDosageRule["dose_table"]>,
+  p: Product,
+  effect: CatalogEffect,
+  ctx: Ctx
+): Outcome {
+  const sorted = sortDoseTable(table);
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  const reading = currentReading(effect, ctx.m);
+  const base = { unit: rule.unit, product: p.name, productId: p.id, ruleName: rule.name };
+  const blocked = (reason: string): Outcome => ({ ...base, amount: 0, blockedReason: reason });
+
+  if (reading === null) {
+    return blocked(`Quantidade não calculada: a regra "${rule.name}" depende da medição, que não foi informada.`);
+  }
+  const result = interpolateDoseTable(sorted, reading);
+  if (!result.ok) {
+    return blocked(
+      `Quantidade não calculada: a leitura ${reading} está fora da tabela do fabricante (${first.reading} a ${last.reading}). Confira o rótulo.`
+    );
+  }
+  if (result.amount <= 0) {
+    return blocked(`A tabela do fabricante indica dose zero para a leitura ${reading}. Meça de novo antes de aplicar.`);
+  }
+
+  const perRef = round(result.amount, 2);
+  const warnings: string[] = [];
+  if (result.extrapolated) {
+    warnings.push(
+      `A leitura ${reading} está fora da tabela (${first.reading} a ${last.reading}): dose estendida em linha reta a partir das linhas mais próximas. Confira no rótulo.`
+    );
+  }
+  return {
+    ...base,
+    amount: Math.ceil((ctx.volumeLiters / rule.reference_volume_liters) * result.amount),
+    details: baseDetails(
+      "manufacturer_rule",
+      `dose da tabela (interpolada na leitura) × volume ÷ ${rule.reference_volume_liters} L`,
+      {
+        [`Regra "${rule.name}"`]: `tabela de ${sorted.length} linhas (${first.reading}→${first.amount} … ${last.reading}→${last.amount} ${rule.unit})`,
+        [READING_LABEL[effect]]: reading,
+        [`Dose da tabela (${rule.unit} / ${rule.reference_volume_liters} L)`]: perRef,
+        "Volume (L)": ctx.volumeLiters,
+      },
+      ctx.ranges,
+      {
+        assumptions: [
+          "Tabela cadastrada por você a partir do rótulo do fabricante; valores entre linhas são interpolados em linha reta.",
+          "O alvo é o definido pelo fabricante na tabela, que pode diferir do alvo usado pelo app.",
+        ],
+        warnings,
+      }
     ),
   };
 }
@@ -409,7 +496,7 @@ function resolveDose(o: ResolveOpts, ctx: Ctx): Outcome {
   }
 
   const rule = findRule(ctx.rules, p.id, o.usageType);
-  if (rule) return fromRule(rule, p, ctx);
+  if (rule) return fromRule(rule, p, o.effect, ctx);
   if (hasCustomDosage(p)) return fromProductFormula(o.delta, o.effect, p, ctx);
 
   const linked = getCatalogItem(p.catalog_key);

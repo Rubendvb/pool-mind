@@ -81,6 +81,7 @@ export interface Database {
           amount: number;
           unit: string;
           reference_volume_liters: number;
+          dose_table: { reading: number; amount: number }[] | null;
           condition_label: string | null;
           notes: string | null;
           is_active: boolean;
@@ -95,6 +96,7 @@ export interface Database {
           amount: number;
           unit: string;
           reference_volume_liters: number;
+          dose_table?: { reading: number; amount: number }[] | null;
           condition_label?: string | null;
           notes?: string | null;
           is_active?: boolean;
@@ -106,6 +108,7 @@ export interface Database {
           amount?: number;
           unit?: string;
           reference_volume_liters?: number;
+          dose_table?: { reading: number; amount: number }[] | null;
           condition_label?: string | null;
           notes?: string | null;
           is_active?: boolean;

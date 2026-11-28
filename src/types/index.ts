@@ -190,6 +190,8 @@ export interface ProductDosageRule {
   amount: number;
   unit: string;
   reference_volume_liters: number;
+  /** Manufacturer table: dose per reference volume by measured value. null = fixed `amount`. */
+  dose_table?: { reading: number; amount: number }[] | null;
   condition_label: string | null;
   notes: string | null;
   is_active: boolean;

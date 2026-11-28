@@ -7,6 +7,21 @@ import {
   toggleDosageRule,
 } from "@/app/(app)/produtos/actions";
 import type { ProductDosageRule, DosageUsageType, ProductUnit } from "@/types";
+import { parseDoseTableText, sortDoseTable } from "@/lib/chemistry/doseTable";
+
+type RuleMode = "fixed" | "table";
+
+const TABLE_PLACEHOLDER = "Cole ou digite uma linha por leitura:\n0    204\n10   187\n20   170\n…\n70   85";
+
+function describeRule(rule: ProductDosageRule): string {
+  if (rule.dose_table && rule.dose_table.length >= 2) {
+    const t = sortDoseTable(rule.dose_table);
+    const a = t[0];
+    const b = t[t.length - 1];
+    return `Tabela: leitura ${a.reading} → ${a.amount} ${rule.unit} … ${b.reading} → ${b.amount} ${rule.unit} / ${rule.reference_volume_liters} L`;
+  }
+  return `${rule.amount} ${rule.unit} / ${rule.reference_volume_liters} L`;
+}
 
 const USAGE_TYPE_OPTIONS: { value: DosageUsageType; label: string }[] = [
   { value: "maintenance", label: "Manutenção" },
@@ -46,6 +61,10 @@ export function DosageRulesSection({ productId }: Props) {
   const [newUnit, setNewUnit] = useState<ProductUnit>("g");
   const [newVolume, setNewVolume] = useState("1000");
   const [newCondition, setNewCondition] = useState("");
+  const [newMode, setNewMode] = useState<RuleMode>("fixed");
+  const [newTable, setNewTable] = useState("");
+
+  const parsedTable = newMode === "table" && newTable.trim() ? parseDoseTableText(newTable) : null;
 
   useEffect(() => {
     getDosageRulesForProduct(productId)
@@ -66,13 +85,23 @@ export function DosageRulesSection({ productId }: Props) {
     setNewUnit("g");
     setNewVolume("1000");
     setNewCondition("");
+    setNewMode("fixed");
+    setNewTable("");
     setAddError(null);
     setShowAddForm(false);
   }
 
   async function handleAddRule() {
-    if (!newName.trim() || !newAmount) {
-      setAddError("Nome e quantidade são obrigatórios.");
+    if (!newName.trim()) {
+      setAddError("Nome da regra é obrigatório.");
+      return;
+    }
+    if (newMode === "fixed" && !newAmount) {
+      setAddError("Quantidade é obrigatória.");
+      return;
+    }
+    if (newMode === "table" && !parsedTable?.ok) {
+      setAddError(parsedTable && !parsedTable.ok ? parsedTable.error : "Preencha a tabela.");
       return;
     }
     setSaving(true);
@@ -81,7 +110,8 @@ export function DosageRulesSection({ productId }: Props) {
     const formData = new FormData();
     formData.set("name", newName);
     formData.set("usage_type", newType);
-    formData.set("amount", newAmount);
+    if (newMode === "fixed") formData.set("amount", newAmount);
+    if (newMode === "table" && parsedTable?.ok) formData.set("dose_table", JSON.stringify(parsedTable.points));
     formData.set("unit", newUnit);
     formData.set("reference_volume_liters", newVolume);
     formData.set("condition_label", newCondition);
@@ -116,6 +146,7 @@ export function DosageRulesSection({ productId }: Props) {
     <div className="flex flex-col gap-2">
       <p className="text-xs text-ocean-400/60 leading-relaxed">
         Cada regra define quanto usar para um tipo de aplicação. Ex: 4 g a cada 1000 L para manutenção.
+        Se o rótulo traz uma tabela pela leitura (ex.: alcalinidade 0 → 204 g, 70 → 85 g), use “Tabela por leitura”.
       </p>
 
       {rules.map((rule) => (
@@ -123,7 +154,7 @@ export function DosageRulesSection({ productId }: Props) {
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium text-white truncate">{rule.name}</p>
             <p className="text-xs text-ocean-400">
-              {rule.amount} {rule.unit} / {rule.reference_volume_liters} L
+              {describeRule(rule)}
               {rule.condition_label && (
                 <span className="text-ocean-400/60"> · {rule.condition_label}</span>
               )}
@@ -189,20 +220,42 @@ export function DosageRulesSection({ productId }: Props) {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <div className="flex flex-col gap-1">
-              <label className={labelClass}>Quantidade</label>
-              <input
-                type="number"
-                min="0.001"
-                step="0.001"
-                value={newAmount}
-                onChange={(e) => setNewAmount(e.target.value)}
-                required
-                placeholder="Ex: 4"
-                className={inputClass}
-              />
-            </div>
+          <div className="flex gap-1 glass rounded-xl p-1" role="radiogroup" aria-label="Tipo de dose">
+            {([
+              ["fixed", "Quantidade fixa"],
+              ["table", "Tabela por leitura"],
+            ] as const).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={newMode === mode}
+                onClick={() => setNewMode(mode)}
+                className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                  newMode === mode ? "bg-ocean-700 text-white" : "text-ocean-400 hover:text-white"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className={`grid ${newMode === "fixed" ? "grid-cols-3" : "grid-cols-2"} gap-2`}>
+            {newMode === "fixed" && (
+              <div className="flex flex-col gap-1">
+                <label className={labelClass}>Quantidade</label>
+                <input
+                  type="number"
+                  min="0.001"
+                  step="0.001"
+                  value={newAmount}
+                  onChange={(e) => setNewAmount(e.target.value)}
+                  required
+                  placeholder="Ex: 4"
+                  className={inputClass}
+                />
+              </div>
+            )}
             <div className="flex flex-col gap-1">
               <label className={labelClass}>Unidade</label>
               <select
@@ -231,6 +284,35 @@ export function DosageRulesSection({ productId }: Props) {
               />
             </div>
           </div>
+
+          {newMode === "table" && (
+            <div className="flex flex-col gap-1">
+              <label htmlFor="dose-table" className={labelClass}>
+                Tabela do rótulo (leitura → quantidade por {newVolume || "…"} L)
+              </label>
+              <textarea
+                id="dose-table"
+                value={newTable}
+                onChange={(e) => setNewTable(e.target.value)}
+                rows={6}
+                placeholder={TABLE_PLACEHOLDER}
+                className={`${inputClass} font-mono resize-y`}
+              />
+              <p className="text-[11px] text-ocean-400/60 leading-relaxed">
+                A leitura é o valor medido do parâmetro que a regra corrige (alcalinidade, pH, cloro…).
+                Entre as linhas a dose é interpolada.
+              </p>
+              {parsedTable && !parsedTable.ok && (
+                <p className="text-xs text-status-warning">{parsedTable.error}</p>
+              )}
+              {parsedTable?.ok && (
+                <p className="text-xs text-ocean-300">
+                  {parsedTable.points.length} linhas:{" "}
+                  {parsedTable.points.map((pt) => `${pt.reading}→${pt.amount}`).join(" · ")} {newUnit}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-col gap-1">
             <label className={labelClass}>Condição (opcional)</label>

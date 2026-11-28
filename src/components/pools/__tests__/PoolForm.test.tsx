@@ -11,7 +11,7 @@ vi.mock("@/app/(app)/piscinas/actions", () => ({
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
 import { PoolForm } from "../PoolForm";
-import { createPool } from "@/app/(app)/piscinas/actions";
+import { createPool, updatePool } from "@/app/(app)/piscinas/actions";
 
 afterEach(cleanup);
 
@@ -68,5 +68,49 @@ describe("PoolForm", () => {
     expect((screen.getByLabelText("Nome *") as HTMLInputElement).value).toBe("Casa");
     expect(screen.getByText("15.080 L")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Salvar alterações" })).toBeTruthy();
+  });
+
+  it("edição: salvar fica desabilitado até alterar um campo, e volta a desabilitar após salvar", async () => {
+    const user = userEvent.setup();
+    render(
+      <PoolForm
+        pool={{
+          id: "p", user_id: "u", name: "Casa", volume: 15080, type: "fibra", created_at: "",
+          shape: "round", diameter_m: 4, depth_max_m: 1.2,
+        }}
+      />
+    );
+    const save = () => screen.getByRole("button", { name: "Salvar alterações" }) as HTMLButtonElement;
+    expect(save().disabled).toBe(true);
+
+    const nameInput = screen.getByLabelText("Nome *");
+    await user.type(nameInput, "!");
+    expect(save().disabled).toBe(false);
+
+    // Desfazer a alteração volta ao estado salvo
+    await user.type(nameInput, "{Backspace}");
+    expect(save().disabled).toBe(true);
+
+    await user.type(nameInput, " 2");
+    await user.click(save());
+    expect(vi.mocked(updatePool)).toHaveBeenCalledTimes(1);
+    expect(save().disabled).toBe(true);
+
+    await user.click(screen.getByRole("radio", { name: /Oval/ }));
+    expect(save().disabled).toBe(false);
+  });
+
+  it("edição: erro ao salvar mantém o botão habilitado", async () => {
+    vi.mocked(updatePool).mockResolvedValueOnce({ error: "Falhou" });
+    const user = userEvent.setup();
+    render(
+      <PoolForm
+        pool={{ id: "p", user_id: "u", name: "Casa", volume: 15080, type: "fibra", created_at: "", shape: "free" }}
+      />
+    );
+    await user.type(screen.getByLabelText("Nome *"), "!");
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    expect(screen.getByRole("alert").textContent).toBe("Falhou");
+    expect((screen.getByRole("button", { name: "Salvar alterações" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

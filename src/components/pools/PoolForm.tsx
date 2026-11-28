@@ -100,6 +100,11 @@ export function PoolForm({ pool, redirectTo = "/" }: Props) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Edit mode: the save button stays disabled until something differs from the last saved state
+  const values = JSON.stringify([name, type, shape, length, width, diameter, depthMin, depthMax, adjustment, volume, installedAt]);
+  const [savedValues, setSavedValues] = useState(values);
+  const dirty = !isEdit || values !== savedValues;
+
   // Live preview — the server recalculates on save, this is only for feedback
   const geometry = useMemo(
     () =>
@@ -121,6 +126,7 @@ export function PoolForm({ pool, redirectTo = "/" }: Props) {
     e.preventDefault();
     setPending(true);
     setError(null);
+    const submitted = values;
     const formData = new FormData(e.currentTarget);
     formData.set("shape", shape);
     const result = isEdit ? await updatePool(pool.id, formData) : await createPool(formData);
@@ -129,6 +135,7 @@ export function PoolForm({ pool, redirectTo = "/" }: Props) {
       setError(result.error);
       return;
     }
+    if (isEdit) setSavedValues(submitted);
     toast(isEdit ? "Piscina atualizada!" : "Piscina criada!");
     if (!isEdit) router.push(redirectTo);
   }
@@ -263,7 +270,7 @@ export function PoolForm({ pool, redirectTo = "/" }: Props) {
 
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending || !dirty}
         aria-busy={pending}
         className="bg-ocean-700 hover:bg-ocean-600 disabled:opacity-50 text-white font-semibold py-3 rounded-xl transition-colors"
       >
