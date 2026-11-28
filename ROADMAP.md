@@ -163,6 +163,19 @@ _Detalhamento completo, bugs, modelo de dados, motor químico v2 e critérios de
 
 ---
 
+### Depois da Fase 15 — Modernização do front-end
+
+_Auditoria de 2026-11-28 com a skill [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance) (`legacy-scan` + guia `dialog`). Só entra depois das fases 13–15; até lá, código novo de interface já segue a skill, e o código antigo fica como está._
+
+- [ ] **`Modal` → `<dialog>` nativo** (`src/components/ui/Modal.tsx`, 14 usos) — abrir com `showModal()`; remover `role="dialog"`, `aria-modal`, armadilha de foco manual, handler de `Esc` e `overflow-hidden` no `body` (o navegador já cuida de foco, camada superior, `Esc`/voltar e devolve o foco a quem abriu); usar `overscroll-behavior: contain` no dialog. Testar no celular
+- [ ] **Autocomplete no login** (`src/app/login/LoginForm.tsx`) — senha com `current-password` no login e `new-password` no cadastro; e-mail com `email` (gerenciadores de senha preenchem e salvam)
+- [ ] **Scrollbar padrão** (`src/app/globals.css`) — `scrollbar-width`/`scrollbar-color` (o Firefox ignora `::-webkit-scrollbar`); manter as regras `-webkit-` dentro de `@supports not (scrollbar-color: auto)`
+- [ ] **Enter seguro para IME** (`src/components/dashboard/VolumeEditor.tsx`) — ignorar o Enter quando `isComposing` (teclados CJK)
+
+Descartados na auditoria: `toSorted()`/`toReversed()` (o `tsconfig` mira ES2017 e o Next suporta Firefox 111, sem esses métodos) e toast com `popover` (o atual já usa `aria-live`). O `legacy-scan` cobre ~20% dos guias: rodar de novo antes de começar.
+
+---
+
 ### Backlog anterior — Inteligência (absorvido pelas fases 8–15)
 
 _Tornar o app preditivo e contextual._
