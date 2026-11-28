@@ -46,6 +46,20 @@ export default async function ConfiguracoesPage() {
           </Link>
         </section>
 
+        {/* Profissional (Fase 13) */}
+        <section>
+          <h2 className="text-xs font-semibold text-ocean-400 uppercase tracking-wider mb-2">
+            Profissional
+          </h2>
+          <Link href="/pro" className="glass p-4 flex items-center justify-between hover:bg-white/5 transition-colors">
+            <div>
+              <p className="text-sm font-medium text-white">Área profissional</p>
+              <p className="text-xs text-ocean-400/60 mt-0.5">Empresa, equipe, clientes, agenda e atendimentos em campo</p>
+            </div>
+            <span className="text-ocean-400" aria-hidden>›</span>
+          </Link>
+        </section>
+
         {/* Sessão */}
         <section>
           <h2 className="text-xs font-semibold text-ocean-400 uppercase tracking-wider mb-2">

@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ACTIVE_POOL_COOKIE } from "@/lib/supabase/queries/pools";
 import { requirePoolAccess } from "@/lib/supabase/access";
 import { setActivePoolCookie } from "@/lib/supabase/activePool";
-import { idSchema, parse, parseForm } from "@/lib/validation/common";
+import { idSchema, optionalIdSchema, parse, parseForm } from "@/lib/validation/common";
 import { poolSchema } from "@/lib/validation/schemas";
 import { log } from "@/lib/logger";
 
@@ -23,9 +23,22 @@ export async function createPool(formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
+  // Fase 13: a pool of a company (optionally linked to a client's property).
+  // The database checks the role (pools_insert) and that the property is of
+  // the same organization (trigger).
+  const org = parse(optionalIdSchema, formData.get("organization_id"));
+  if (!org.ok) return { error: org.error };
+  const property = parse(optionalIdSchema, formData.get("property_id"));
+  if (!property.ok) return { error: property.error };
+
   const { data, error } = await supabase
     .from("pools")
-    .insert({ user_id: user.id, ...input.data })
+    .insert({
+      user_id: user.id,
+      ...input.data,
+      ...(org.data ? { organization_id: org.data } : {}),
+      ...(property.data ? { property_id: property.data } : {}),
+    })
     .select("id")
     .single();
 

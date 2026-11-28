@@ -3,7 +3,9 @@ import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { PoolForm } from "@/components/pools/PoolForm";
 import { DeletePoolButton } from "@/components/pools/DeletePoolButton";
-import { getEquipment, getEquipmentLogs, getPoolAccess, getPools } from "@/lib/supabase/queries";
+import { getEquipment, getEquipmentLogs, getPoolAccess, getPools, getPoolVisits } from "@/lib/supabase/queries";
+import { VisitStatusBadge } from "@/components/pro/VisitStatusBadge";
+import { dayKey, formatDayLabel, formatTimeBR } from "@/lib/fieldService";
 import { canManage } from "@/lib/sharing";
 import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
 import { LeavePoolButton } from "@/components/sharing/MemberActions";
@@ -15,7 +17,8 @@ export default async function PiscinaDetalhesPage({ params }: { params: Promise<
   const pool = (await getPools()).find((p) => p.id === id);
   if (!pool) notFound();
 
-  const [equipment, access] = await Promise.all([getEquipment(pool.id), getPoolAccess(pool.id)]);
+  // Visits exist only for company pools (Fase 13); the customer sees them through a read share
+  const [equipment, access, visits] = await Promise.all([getEquipment(pool.id), getPoolAccess(pool.id), getPoolVisits(pool.id, 5)]);
   const manager = canManage(access);
   const filters = equipment.filter((e) => e.kind === "filter");
   const logs = await getEquipmentLogs(filters.map((f) => f.id));
@@ -78,6 +81,22 @@ export default async function PiscinaDetalhesPage({ params }: { params: Promise<
             </Link>
           ))}
         </nav>
+
+        {visits.length > 0 && (
+          <section className="glass p-4 flex flex-col gap-2" aria-labelledby="pool-visits-title">
+            <h2 id="pool-visits-title" className="text-sm font-semibold text-white">Atendimentos recentes</h2>
+            <ul className="flex flex-col divide-y divide-white/5">
+              {visits.map((v) => (
+                <li key={v.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                  <Link href={`/pro/atendimentos/${v.id}`} className="text-ocean-200 hover:underline">
+                    {formatDayLabel(dayKey(v.scheduled_for))}, {formatTimeBR(v.scheduled_for)}
+                  </Link>
+                  <VisitStatusBadge status={v.status} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {manager ? (
           <>

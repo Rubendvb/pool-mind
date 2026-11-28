@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { createClient } from "../server";
+import { getPersonalOrgId } from "./fieldService";
 
 /** Cookie holding the pool the user is currently looking at */
 export const ACTIVE_POOL_COOKIE = "active_pool_id";
@@ -16,12 +17,17 @@ export const getPools = cache(async () => {
 });
 
 /**
- * The active pool: the one saved in the cookie when it still belongs to the user
- * (RLS guarantees getPools only returns their pools), otherwise the oldest one.
+ * The active pool: the one saved in the cookie when the user still has access to
+ * it (RLS limits getPools to accessible pools), otherwise the oldest pool of the
+ * user's personal organization — a technician sees every pool of the company,
+ * and a customer's pool must not become their default — and only then the oldest.
  */
 export const getPool = cache(async () => {
   const pools = await getPools();
   if (pools.length === 0) return null;
   const activeId = (await cookies()).get(ACTIVE_POOL_COOKIE)?.value;
-  return pools.find((p) => p.id === activeId) ?? pools[0];
+  const active = pools.find((p) => p.id === activeId);
+  if (active) return active;
+  const personalOrg = await getPersonalOrgId();
+  return pools.find((p) => p.organization_id === personalOrg) ?? pools[0];
 });

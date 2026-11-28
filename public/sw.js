@@ -1,4 +1,5 @@
-const CACHE = "pool-mind-v2";
+// Keep in sync with OFFLINE_CACHE (src/lib/offline/cache.ts)
+const CACHE = "pool-mind-v3";
 
 // Local development (localhost or LAN IP): dev chunks keep the same file name when
 // their content changes, so caching them would serve stale code. On these hosts the
@@ -9,7 +10,7 @@ const IS_DEV_HOST =
   );
 
 // Páginas shell pré-cacheadas na instalação
-const PRECACHE = ["/", "/produtos", "/medicoes", "/tarefas", "/insights", "/configuracoes"];
+const PRECACHE = ["/", "/produtos", "/medicoes", "/tarefas", "/insights", "/configuracoes", "/pro"];
 
 // ─── Ciclo de vida ──────────────────────────────────────────────────────────
 

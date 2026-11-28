@@ -23,6 +23,7 @@ import {
 } from "@/lib/equipment";
 import { getTodayBrazil } from "@/lib/utils/date";
 import { isInviteToken, SHARE_PERMISSIONS } from "@/lib/sharing";
+import { CHECKLIST_KEYS, fromLocalInput, TEAM_INVITE_ROLES } from "@/lib/fieldService";
 
 // Enum values mirror the CHECK constraints in supabase/migrations and the unions in src/types.
 export const POOL_TYPES = ["vinil", "fibra", "alvenaria", "azulejo", "pastilha", "pintura", "outro"] as const;
@@ -418,3 +419,77 @@ export const equipmentTaskSchema = z.object({
 export const sharePermissionSchema = z.enum(SHARE_PERMISSIONS, { error: "Permissão inválida" });
 
 export const inviteTokenSchema = z.string().refine(isInviteToken, { error: "Convite inválido" });
+
+// ─── Field service (Fase 13) ──────────────────────────────────────────────
+
+export const businessOrgSchema = z.object({ name: requiredText("Nome da empresa", 120) });
+
+export const teamRoleSchema = z.enum(TEAM_INVITE_ROLES, { error: "Papel inválido" });
+
+const optionalEmail = optionalText("E-mail", 200).refine(
+  (v) => v === null || z.email().safeParse(v).success,
+  { error: "E-mail inválido" }
+);
+
+export const clientSchema = z.object({
+  name: requiredText("Nome do cliente", 120),
+  phone: optionalText("Telefone", 40),
+  email: optionalEmail,
+  document: optionalText("CPF/CNPJ", 40),
+  notes: optionalText("Observações", 2000),
+});
+
+export const propertySchema = z.object({
+  label: requiredText("Nome do imóvel", 120),
+  address: optionalText("Endereço", 300),
+  notes: optionalText("Observações", 2000),
+});
+
+export const visitScheduleSchema = z.object({
+  pool_id: idSchema,
+  technician_id: z.preprocess((v) => (v === "" || v === null ? undefined : v), idSchema.optional()).transform((v) => v ?? null),
+  // <input type="datetime-local"> in Brazilian time
+  scheduled_for: z
+    .string({ error: "Informe data e hora" })
+    .transform((v, ctx) => {
+      const iso = fromLocalInput(v);
+      if (!iso) {
+        ctx.addIssue({ code: "custom", message: "Data e hora inválidas" });
+        return z.NEVER;
+      }
+      return iso;
+    }),
+  notes: optionalText("Observações", 4000),
+});
+
+const visitMeasurementValues = measurementSchema.pick({
+  ph: true,
+  chlorine: true,
+  alkalinity: true,
+  hardness: true,
+  total_chlorine: true,
+  cya: true,
+  temperature: true,
+});
+
+// Events are generated on the device; `at` may be in the past (offline) but not
+// far in the future (clock skew tolerance: 10 min)
+const eventBase = {
+  id: idSchema,
+  visitId: idSchema,
+  at: z.iso
+    .datetime({ offset: true, error: "Data do evento inválida" })
+    .refine((v) => new Date(v).getTime() <= Date.now() + 10 * 60_000, { error: "Data do evento no futuro" }),
+};
+
+export const visitEventSchema = z.discriminatedUnion("type", [
+  z.object({ ...eventBase, type: z.literal("check_in") }),
+  z.object({ ...eventBase, type: z.literal("check_out") }),
+  z.object({ ...eventBase, type: z.literal("measurement"), role: z.enum(["before", "after"]), values: visitMeasurementValues }),
+  z.object({ ...eventBase, type: z.literal("checklist"), items: z.array(z.enum(CHECKLIST_KEYS)).max(30) }),
+  z.object({ ...eventBase, type: z.literal("notes"), text: z.string().max(4000, { error: "Observações: no máximo 4000 caracteres" }) }),
+]);
+
+export const visitSyncSchema = z.object({
+  events: z.array(z.unknown()).min(1).max(50, { error: "Envie no máximo 50 eventos por vez" }),
+});

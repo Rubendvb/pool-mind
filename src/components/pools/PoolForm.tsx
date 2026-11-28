@@ -79,9 +79,12 @@ interface Props {
   pool?: Pool;
   /** Where to go after saving (create only) */
   redirectTo?: string;
+  /** Fase 13 (create only): company that will own the pool and the client's property */
+  organizationId?: string;
+  propertyId?: string;
 }
 
-export function PoolForm({ pool, redirectTo = "/" }: Props) {
+export function PoolForm({ pool, redirectTo = "/", organizationId, propertyId }: Props) {
   const router = useRouter();
   const { toast } = useToast();
   const isEdit = !!pool;
@@ -142,6 +145,8 @@ export function PoolForm({ pool, redirectTo = "/" }: Props) {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      {!isEdit && organizationId && <input type="hidden" name="organization_id" value={organizationId} />}
+      {!isEdit && propertyId && <input type="hidden" name="property_id" value={propertyId} />}
       <div className="flex flex-col gap-1">
         <label htmlFor="pool-name" className={labelClass}>Nome *</label>
         <input

@@ -24,6 +24,8 @@ export interface Pool {
   volume_adjustment_l?: number;
   surface_area_m2?: number | null;
   installed_at?: string | null;
+  // Fase 13: property (CRM) when the pool belongs to a company
+  property_id?: string | null;
 }
 
 export type ParameterStatus = "ok" | "warning" | "danger" | "unknown";

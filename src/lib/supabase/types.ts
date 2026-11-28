@@ -188,6 +188,8 @@ export interface Database {
           volume_adjustment_l: number;
           surface_area_m2: number | null;
           installed_at: string | null;
+          /** Migration 018: property (CRM) of the pool's organization */
+          property_id: string | null;
           created_at: string;
         };
         Insert: {
@@ -207,6 +209,7 @@ export interface Database {
           volume_adjustment_l?: number;
           surface_area_m2?: number | null;
           installed_at?: string | null;
+          property_id?: string | null;
           created_at?: string;
         };
         Update: {
@@ -222,6 +225,7 @@ export interface Database {
           volume_adjustment_l?: number;
           surface_area_m2?: number | null;
           installed_at?: string | null;
+          property_id?: string | null;
         };
         Relationships: [];
       };
@@ -511,7 +515,8 @@ export interface Database {
           created_at: string;
         };
         Insert: never;
-        Update: never;
+        /** Migration 018: owners/admins rename a business organization */
+        Update: { name?: string };
         Relationships: [];
       };
       memberships: {
@@ -552,6 +557,125 @@ export interface Database {
         };
         Insert: never;
         Update: { revoked_at?: string | null };
+        Relationships: [];
+      };
+      // Migration 018 — field service (B2B)
+      org_invitations: {
+        Row: {
+          id: string;
+          organization_id: string;
+          token_hash: string;
+          role: "admin" | "technician";
+          created_by: string | null;
+          created_at: string;
+          expires_at: string;
+          accepted_by: string | null;
+          accepted_at: string | null;
+          revoked_at: string | null;
+        };
+        Insert: never;
+        Update: { revoked_at?: string | null };
+        Relationships: [];
+      };
+      clients: {
+        Row: {
+          id: string;
+          organization_id: string;
+          name: string;
+          phone: string | null;
+          email: string | null;
+          document: string | null;
+          notes: string | null;
+          created_by: string | null;
+          created_at: string;
+          archived_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          name: string;
+          phone?: string | null;
+          email?: string | null;
+          document?: string | null;
+          notes?: string | null;
+          created_by: string;
+        };
+        Update: {
+          name?: string;
+          phone?: string | null;
+          email?: string | null;
+          document?: string | null;
+          notes?: string | null;
+          archived_at?: string | null;
+        };
+        Relationships: [];
+      };
+      properties: {
+        Row: {
+          id: string;
+          organization_id: string;
+          client_id: string;
+          label: string;
+          address: string | null;
+          notes: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          /** Copied from the client by a trigger */
+          organization_id?: string;
+          client_id: string;
+          label: string;
+          address?: string | null;
+          notes?: string | null;
+          created_by: string;
+        };
+        Update: { label?: string; address?: string | null; notes?: string | null };
+        Relationships: [];
+      };
+      service_visits: {
+        Row: {
+          id: string;
+          organization_id: string;
+          pool_id: string;
+          technician_id: string | null;
+          scheduled_for: string;
+          status: "scheduled" | "in_progress" | "done" | "cancelled";
+          check_in_at: string | null;
+          check_out_at: string | null;
+          before_measurement_id: string | null;
+          after_measurement_id: string | null;
+          checklist: string[];
+          notes: string | null;
+          report_path: string | null;
+          report_generated_at: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          /** Copied from the pool by a trigger */
+          organization_id?: string;
+          pool_id: string;
+          technician_id?: string | null;
+          scheduled_for: string;
+          notes?: string | null;
+          created_by: string;
+        };
+        Update: {
+          technician_id?: string | null;
+          scheduled_for?: string;
+          status?: "scheduled" | "in_progress" | "done" | "cancelled";
+          check_in_at?: string | null;
+          check_out_at?: string | null;
+          before_measurement_id?: string | null;
+          after_measurement_id?: string | null;
+          checklist?: string[];
+          notes?: string | null;
+          report_path?: string | null;
+          report_generated_at?: string | null;
+        };
         Relationships: [];
       };
     };
@@ -618,6 +742,34 @@ export interface Database {
         };
         Returns: string;
       };
+      // Migration 018
+      create_business_organization: { Args: { p_name: string }; Returns: string };
+      create_org_invitation: {
+        Args: { p_org_id: string; p_role: "admin" | "technician" };
+        Returns: { id: string; token: string; expires_at: string }[];
+      };
+      get_org_invitation: {
+        Args: { p_token: string };
+        Returns: {
+          organization_id: string;
+          organization_name: string;
+          role: "admin" | "technician";
+          inviter_email: string | null;
+          expires_at: string;
+          status: "valid" | "expired" | "used" | "revoked" | "member";
+        }[];
+      };
+      accept_org_invitation: { Args: { p_token: string }; Returns: string };
+      org_members: {
+        Args: { p_org_id: string };
+        Returns: { user_id: string; email: string | null; role: "owner" | "admin" | "technician" | "client"; created_at: string }[];
+      };
+      set_org_member_role: { Args: { p_org_id: string; p_user_id: string; p_role: "admin" | "technician" }; Returns: undefined };
+      visit_applications: {
+        Args: { p_visit_id: string };
+        Returns: { product_name: string; quantity_used: number; unit: string; applied_at: string }[];
+      };
+      remove_org_member: { Args: { p_org_id: string; p_user_id: string }; Returns: undefined };
     };
     Enums: Record<never, never>;
     CompositeTypes: Record<never, never>;

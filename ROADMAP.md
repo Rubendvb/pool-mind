@@ -157,7 +157,7 @@ _Detalhamento completo, bugs, modelo de dados, motor químico v2 e critérios de
 | 10 — Plano de tratamento + diagnóstico ✅ | Plano passo a passo com temporizadores, árvores de diagnóstico, controle de CYA (migration 014) | 8 | Alta |
 | 11 — Equipamentos e hidráulica ✅ | Equipamentos, filtração nominal × efetiva, válvula seletora, pressão e retrolavagem, horas de bomba, tarefas sugeridas (migration 016) | 9 | Média |
 | 12 — Multi-tenant ✅ | Organização pessoal, papéis (estrutura), compartilhamento de piscina por convite com permissão de leitura/edição, RLS reescrita e testada (migration 017) | 9 | Alta |
-| 13 — B2B campo | CRM, agenda, atendimento offline, PDF, WhatsApp | 12 | Alta |
+| 13 — B2B campo ✅ | Empresa e equipe por convite, clientes e imóveis, agenda, atendimento em campo offline, relatório PDF + WhatsApp (migration 018) | 12 | Alta |
 | 14 — ERP | Lotes, movimentações, custo da visita, orçamentos, equipe | 13 | Alta |
 | 15 — Inteligência | IA explicando o motor (nunca calculando), tendências, OCR, clima | 10 | Média |
 

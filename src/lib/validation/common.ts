@@ -93,4 +93,7 @@ export function optionalDate(label: string) {
 
 export const idSchema = z.uuid({ error: "Identificador inválido" });
 
+/** Optional id: blank/absent → null */
+export const optionalIdSchema = z.preprocess(blankToUndefined, idSchema.optional()).transform((v) => v ?? null);
+
 export const UNITS = ["g", "kg", "ml", "L"] as const;

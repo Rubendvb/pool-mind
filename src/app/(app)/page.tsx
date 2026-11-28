@@ -6,7 +6,8 @@ import { TasksPreview } from "@/components/dashboard/TasksPreview";
 import { VolumeEditor } from "@/components/dashboard/VolumeEditor";
 import { NewMeasurementButton } from "@/components/measurements/NewMeasurementButton";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { getPool, getPoolAccess, getPools } from "@/lib/supabase/queries";
+import Link from "next/link";
+import { getBusinessOrgs, getPool, getPoolAccess, getPools } from "@/lib/supabase/queries";
 import { canManage, canWrite } from "@/lib/sharing";
 import { ActivePoolSwitcher } from "@/components/pools/ActivePoolSwitcher";
 import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
@@ -23,7 +24,7 @@ export default async function DashboardPage() {
     );
   }
 
-  const access = await getPoolAccess(pool.id);
+  const [access, companies] = await Promise.all([getPoolAccess(pool.id), getBusinessOrgs()]);
   const writable = canWrite(access);
 
   return (
@@ -39,6 +40,12 @@ export default async function DashboardPage() {
       />
       <div className="px-4 flex flex-col gap-4">
         <SharedPoolNotice access={access} />
+        {companies.length > 0 && (
+          <Link href="/pro" className="glass p-3 flex items-center justify-between text-sm hover:bg-white/5 transition-colors">
+            <span className="text-white"><span aria-hidden>🧰 </span>Atendimentos de hoje · {companies[0].name}</span>
+            <span className="text-ocean-400" aria-hidden>›</span>
+          </Link>
+        )}
         {canManage(access) && <VolumeEditor poolId={pool.id} volume={pool.volume} />}
         {/* Measurements e Tasks carregam em paralelo via Suspense */}
         <Suspense fallback={<><Skeleton className="h-20" /><div className="grid grid-cols-2 gap-3"><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div><Skeleton className="h-24" /></>}>
