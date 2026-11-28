@@ -22,6 +22,7 @@ import {
   toKgf,
 } from "@/lib/equipment";
 import { getTodayBrazil } from "@/lib/utils/date";
+import { isInviteToken, SHARE_PERMISSIONS } from "@/lib/sharing";
 
 // Enum values mirror the CHECK constraints in supabase/migrations and the unions in src/types.
 export const POOL_TYPES = ["vinil", "fibra", "alvenaria", "azulejo", "pastilha", "pintura", "outro"] as const;
@@ -72,6 +73,16 @@ const poolFields = z.object({
   volume: optionalNumber("Volume da piscina", { positive: true, max: MAX_POOL_VOLUME_L, integer: true }),
   installed_at: optionalDate("Data de instalação"),
 });
+
+/**
+ * Columns clients may UPDATE on pools (column-level GRANT in migration 017).
+ * poolSchema's output must stay within this list, or every pool edit fails
+ * with "permission denied" (guarded by a test).
+ */
+export const POOL_UPDATABLE_COLUMNS = [
+  "name", "volume", "type", "shape", "length_m", "width_m", "diameter_m",
+  "depth_min_m", "depth_max_m", "volume_adjustment_l", "surface_area_m2", "installed_at",
+] as const;
 
 /**
  * Pool create/update. For geometric shapes the volume is CALCULATED from the
@@ -401,3 +412,9 @@ export const equipmentTaskSchema = z.object({
   equipmentId: idSchema,
   preset: z.enum(TASK_PRESET_KEYS, { error: "Tarefa sugerida inválida" }),
 });
+
+// ─── Sharing (migration 017) ────────────────────────────────────────────────
+
+export const sharePermissionSchema = z.enum(SHARE_PERMISSIONS, { error: "Permissão inválida" });
+
+export const inviteTokenSchema = z.string().refine(isInviteToken, { error: "Convite inválido" });

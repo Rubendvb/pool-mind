@@ -8,6 +8,8 @@ export type PoolShape = "rectangular" | "square" | "round" | "oval" | "free";
 export interface Pool {
   id: string;
   user_id: string;
+  /** Organization that owns the pool (migration 017; personal org for B2C) */
+  organization_id?: string;
   name: string;
   volume: number; // litros — fonte de verdade para as dosagens
   type: PoolType;

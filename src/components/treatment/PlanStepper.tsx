@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { Product, TreatmentStep } from "@/types";
 import { canApply, stepStates, type CarryOverStep, type StepState } from "@/lib/treatment/plan";
 import { RegeneratePlanButton } from "./PlanButtons";
@@ -20,9 +21,13 @@ interface Props {
   lastMeasurementAt: string | null;
   /** Server clock at render time: first paint matches the server HTML (no hydration mismatch) */
   serverNow: string;
+  /** Read-only member of a shared pool: no actions */
+  readOnly?: boolean;
 }
 
 const TICK_MS = 15_000;
+/** Shared pools: another member may finish a step — re-read the plan from the server */
+const REFRESH_MS = 60_000;
 
 /** Status shown with icon + text (never colour alone) */
 const STATE_BADGE: Record<StepState["kind"], { icon: string; label: string; cls: string }> = {
@@ -35,7 +40,7 @@ const STATE_BADGE: Record<StepState["kind"], { icon: string; label: string; cls:
   ready: { icon: "▶", label: "Liberada", cls: "border-ocean-500/40 bg-ocean-700/30 text-ocean-200" },
 };
 
-export function PlanStepper({ planId, steps, carryOver, products, lastMeasurementAt, serverNow }: Props) {
+export function PlanStepper({ planId, steps, carryOver, products, lastMeasurementAt, serverNow, readOnly = false }: Props) {
   // Ticking clock for the countdown; the server re-checks the release rule
   const [now, setNow] = useState(() => new Date(serverNow));
   useEffect(() => {
@@ -47,6 +52,23 @@ export function PlanStepper({ planId, steps, carryOver, products, lastMeasuremen
       clearInterval(id);
     };
   }, []);
+
+  // Re-fetch server data on focus and every minute, so a step finished by another
+  // member of a shared pool doesn't keep showing as "ready" here
+  const router = useRouter();
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    const id = setInterval(refresh, REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [router]);
 
   const states = stepStates(steps, now, lastMeasurementAt, carryOver);
   const doneCount = steps.filter((s) => s.status !== "pending").length;
@@ -83,6 +105,7 @@ export function PlanStepper({ planId, steps, carryOver, products, lastMeasuremen
             state={states.get(step.id) ?? { kind: "locked" }}
             now={now}
             product={step.product_id ? products.find((p) => p.id === step.product_id) : undefined}
+            readOnly={readOnly}
           />
         ))}
       </ol>
@@ -96,8 +119,10 @@ function StepCard({
   state,
   now,
   product,
+  readOnly,
 }: {
   planId: string;
+  readOnly: boolean;
   step: TreatmentStep;
   state: StepState;
   now: Date;
@@ -186,11 +211,11 @@ function StepCard({
           <p className="text-[11px] text-ocean-300">
             A dose desta etapa foi estimada antes da medição. Atualize o plano para recalcular com os valores atuais.
           </p>
-          <RegeneratePlanButton planId={planId} />
+          {!readOnly && <RegeneratePlanButton planId={planId} />}
         </div>
       )}
 
-      {current && <StepActions step={step} state={state} product={product} />}
+      {current && !readOnly && <StepActions step={step} state={state} product={product} />}
     </li>
   );
 }

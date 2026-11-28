@@ -9,6 +9,8 @@ interface Props {
   measurementId: string | null;
   /** With an active treatment plan, applications go through the plan (timers + idempotency) */
   planActive?: boolean;
+  /** Read-only members of a shared pool see doses but can't record applications */
+  canWrite?: boolean;
 }
 
 const priorityBadge: Record<string, string> = {
@@ -17,7 +19,7 @@ const priorityBadge: Record<string, string> = {
   ok: "bg-status-ok/20 text-status-ok border-status-ok/30",
 };
 
-export function DosageCard({ dosages, products, measurementId, planActive = false }: Props) {
+export function DosageCard({ dosages, products, measurementId, planActive = false, canWrite = true }: Props) {
   if (dosages.length === 0) {
     return (
       <div className="glass p-4 text-center">
@@ -80,7 +82,7 @@ export function DosageCard({ dosages, products, measurementId, planActive = fals
                     No plano
                   </Link>
                 )}
-                {matchedProduct && d.action === "add" && !planActive && (
+                {matchedProduct && d.action === "add" && !planActive && canWrite && (
                   <ApplyDosageButton
                     dosage={d}
                     product={matchedProduct}

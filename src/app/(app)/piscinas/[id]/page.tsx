@@ -3,16 +3,20 @@ import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { PoolForm } from "@/components/pools/PoolForm";
 import { DeletePoolButton } from "@/components/pools/DeletePoolButton";
-import { getEquipment, getEquipmentLogs, getPools } from "@/lib/supabase/queries";
+import { getEquipment, getEquipmentLogs, getPoolAccess, getPools } from "@/lib/supabase/queries";
+import { canManage } from "@/lib/sharing";
+import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
+import { LeavePoolButton } from "@/components/sharing/MemberActions";
 import { FILTER_CLEANING_KINDS, pressureStatus } from "@/lib/equipment";
 
 export default async function PiscinaDetalhesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  // RLS: getPools only returns the user's pools, so a foreign id is simply not found
+  // RLS: getPools only returns pools the user can read (own or shared)
   const pool = (await getPools()).find((p) => p.id === id);
   if (!pool) notFound();
 
-  const equipment = await getEquipment(pool.id);
+  const [equipment, access] = await Promise.all([getEquipment(pool.id), getPoolAccess(pool.id)]);
+  const manager = canManage(access);
   const filters = equipment.filter((e) => e.kind === "filter");
   const logs = await getEquipmentLogs(filters.map((f) => f.id));
   const filtersToClean = filters.filter((f) => {
@@ -38,6 +42,12 @@ export default async function PiscinaDetalhesPage({ params }: { params: Promise<
     },
     { href: `/piscinas/${pool.id}/filtracao`, icon: "⏱️", title: "Filtração", text: "Tempo de filtração e horas de bomba" },
     { href: `/piscinas/${pool.id}/valvula`, icon: "🔀", title: "Válvula seletora", text: "Para que serve cada posição" },
+    {
+      href: `/piscinas/${pool.id}/compartilhar`,
+      icon: "👥",
+      title: manager ? "Compartilhar" : "Pessoas",
+      text: manager ? "Convide família ou quem cuida da piscina" : "Quem tem acesso",
+    },
   ];
 
   return (
@@ -47,6 +57,7 @@ export default async function PiscinaDetalhesPage({ params }: { params: Promise<
         subtitle={<Link href="/piscinas" className="hover:underline">← Minhas piscinas</Link>}
       />
       <div className="px-4 flex flex-col gap-4">
+        <SharedPoolNotice access={access} />
         {filtersToClean.length > 0 && (
           <Link
             href={`/piscinas/${pool.id}/equipamentos`}
@@ -58,7 +69,7 @@ export default async function PiscinaDetalhesPage({ params }: { params: Promise<
           </Link>
         )}
 
-        <nav aria-label="Hidráulica" className="grid grid-cols-3 gap-2">
+        <nav aria-label="Seções da piscina" className="grid grid-cols-2 gap-2">
           {links.map((l) => (
             <Link key={l.href} href={l.href} className="glass p-3 flex flex-col gap-1 hover:bg-white/10 transition-colors rounded-2xl">
               <span aria-hidden className="text-xl">{l.icon}</span>
@@ -68,10 +79,25 @@ export default async function PiscinaDetalhesPage({ params }: { params: Promise<
           ))}
         </nav>
 
-        <div className="glass-strong p-5">
-          <PoolForm pool={pool} />
-        </div>
-        <DeletePoolButton poolId={pool.id} poolName={pool.name} />
+        {manager ? (
+          <>
+            <div className="glass-strong p-5">
+              <PoolForm pool={pool} />
+            </div>
+            <DeletePoolButton poolId={pool.id} poolName={pool.name} />
+          </>
+        ) : (
+          <>
+            <dl className="glass p-4 flex flex-col gap-1 text-xs">
+              <div className="flex justify-between"><dt className="text-ocean-400">Volume</dt><dd className="text-white">{pool.volume.toLocaleString("pt-BR")} L</dd></div>
+              {pool.surface_area_m2 ? (
+                <div className="flex justify-between"><dt className="text-ocean-400">Área</dt><dd className="text-white">{Number(pool.surface_area_m2).toLocaleString("pt-BR")} m²</dd></div>
+              ) : null}
+              <p className="text-[11px] text-ocean-400/80 mt-1">Só quem administra a piscina altera o cadastro.</p>
+            </dl>
+            <LeavePoolButton poolId={pool.id} poolName={pool.name} />
+          </>
+        )}
       </div>
     </main>
   );

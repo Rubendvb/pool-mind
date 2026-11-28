@@ -16,6 +16,27 @@ function setupVapid() {
   return true;
 }
 
+/**
+ * Pools the user can see: their organizations' pools + pools shared with them
+ * (migration 017). Explicit filters — in cron mode `db` bypasses RLS. Falls back
+ * to pools they created if the 017 tables aren't there yet.
+ */
+async function userPoolIds(userId: string, db: SupabaseClient<Database>): Promise<string[]> {
+  const [{ data: orgs, error: orgError }, { data: shares }] = await Promise.all([
+    db.from("memberships").select("organization_id").eq("user_id", userId),
+    db.from("pool_shares").select("pool_id").eq("user_id", userId),
+  ]);
+  if (orgError) {
+    const { data } = await db.from("pools").select("id").eq("user_id", userId);
+    return (data ?? []).map((p) => p.id);
+  }
+  const orgIds = (orgs ?? []).map((o) => o.organization_id);
+  const { data: orgPools } = orgIds.length
+    ? await db.from("pools").select("id").in("organization_id", orgIds)
+    : { data: [] as { id: string }[] };
+  return [...new Set([...(orgPools ?? []).map((p) => p.id), ...(shares ?? []).map((s) => s.pool_id)])];
+}
+
 async function notifyUser(
   userId: string,
   db: SupabaseClient<Database>
@@ -24,10 +45,10 @@ async function notifyUser(
     timeZone: "America/Sao_Paulo",
   }).format(new Date());
 
-  const [{ data: tasks }, { data: subs }, { data: pools }] = await Promise.all([
+  const [{ data: tasks }, { data: subs }, poolIds] = await Promise.all([
     db.from("tasks").select("id").eq("user_id", userId).lte("next_due", today).eq("status", "pendente"),
     db.from("push_subscriptions").select("*").eq("user_id", userId),
-    db.from("pools").select("id").eq("user_id", userId),
+    userPoolIds(userId, db),
   ]);
 
   if (!subs?.length) return 0;
@@ -35,7 +56,6 @@ async function notifyUser(
   // Scope measurements to this user's pools explicitly. In cron mode `db` is the
   // service-role client, which bypasses RLS — an unscoped query would return the
   // most recent measurement across ALL users.
-  const poolIds = (pools ?? []).map((p) => p.id);
   const { data: measurements } = poolIds.length
     ? await db
         .from("measurements")

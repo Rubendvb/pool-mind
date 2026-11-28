@@ -5,7 +5,7 @@ import { MonthlyFinanceReport } from "@/components/insights/MonthlyFinanceReport
 import { NotificationSetup } from "@/components/push/NotificationSetup";
 import { ParameterChartClient } from "@/components/insights/ParameterChartClient";
 import { getPool, getPools, getMeasurements, getApplications } from "@/lib/supabase/queries";
-import { PoolSwitcher } from "@/components/pools/PoolSwitcher";
+import { ActivePoolSwitcher } from "@/components/pools/ActivePoolSwitcher";
 
 export default async function InsightsPage() {
   const [pool, pools] = await Promise.all([getPool(), getPools()]);
@@ -43,7 +43,7 @@ export default async function InsightsPage() {
     <main className="pb-24 max-w-lg mx-auto w-full">
       <Header
         title="Insights"
-        subtitle={<PoolSwitcher pools={pools} activeId={pool.id} />}
+        subtitle={<ActivePoolSwitcher pools={pools} activeId={pool.id} />}
         action={
           <Link
             href="/configuracoes"

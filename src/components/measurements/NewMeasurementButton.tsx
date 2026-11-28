@@ -9,6 +9,8 @@ import { uploadMeasurementPhoto, removeMeasurementPhoto } from "@/lib/photos-cli
 interface Props {
   poolId: string;
   poolVolume: number;
+  /** Only pool managers change the volume (shared pools: read-only field) */
+  canEditVolume?: boolean;
 }
 
 const fields = [
@@ -24,7 +26,7 @@ function localDatetimeValue() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
-export function NewMeasurementButton({ poolId, poolVolume }: Props) {
+export function NewMeasurementButton({ poolId, poolVolume, canEditVolume = true }: Props) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,10 +106,14 @@ export function NewMeasurementButton({ poolId, poolVolume }: Props) {
               step="1"
               defaultValue={poolVolume}
               required
-              className="glass px-3 py-2.5 text-white placeholder-ocean-400/50 outline-none focus:ring-1 focus:ring-ocean-500 rounded-xl text-sm"
+              readOnly={!canEditVolume}
+              aria-readonly={!canEditVolume}
+              className="glass px-3 py-2.5 text-white placeholder-ocean-400/50 outline-none focus:ring-1 focus:ring-ocean-500 rounded-xl text-sm read-only:opacity-60"
             />
             <p className="text-xs text-ocean-400/60 mt-0.5">
-              Ajuste o volume caso a piscina esteja com mais ou menos água antes de calcular as dosagens.
+              {canEditVolume
+                ? "Ajuste o volume caso a piscina esteja com mais ou menos água antes de calcular as dosagens."
+                : "Piscina compartilhada: só quem administra altera o volume."}
             </p>
           </div>
           <div className="border-t border-white/10 my-1" />

@@ -7,10 +7,13 @@ import { useToast } from "@/components/ui/Toast";
 interface Props {
   pools: { id: string; name: string }[];
   activeId: string;
+  /** Pools shared with the user (not managed by them): marked with 👥 */
+  sharedIds?: string[];
 }
 
 /** Header subtitle: the active pool, switchable when the user has more than one. */
-export function PoolSwitcher({ pools, activeId }: Props) {
+export function PoolSwitcher({ pools, activeId, sharedIds = [] }: Props) {
+  const label = (p: { id: string; name: string }) => (sharedIds.includes(p.id) ? `${p.name} 👥` : p.name);
   const [pending, startTransition] = useTransition();
   const { toast } = useToast();
   const active = pools.find((p) => p.id === activeId);
@@ -18,7 +21,7 @@ export function PoolSwitcher({ pools, activeId }: Props) {
   if (pools.length <= 1) {
     return (
       <Link href="/piscinas" className="text-sm text-ocean-400 hover:text-ocean-300 underline-offset-2 hover:underline">
-        {active?.name ?? "Minha piscina"}
+        {active ? label(active) : "Minha piscina"}
       </Link>
     );
   }
@@ -44,7 +47,7 @@ export function PoolSwitcher({ pools, activeId }: Props) {
       >
         {pools.map((p) => (
           <option key={p.id} value={p.id} style={{ background: "#03045e" }}>
-            {p.name}
+            {label(p)}
           </option>
         ))}
       </select>

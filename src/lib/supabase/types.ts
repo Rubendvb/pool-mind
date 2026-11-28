@@ -175,6 +175,7 @@ export interface Database {
         Row: {
           id: string;
           user_id: string;
+          organization_id: string;
           name: string;
           volume: number;
           type: "vinil" | "fibra" | "alvenaria" | "azulejo" | "pastilha" | "pintura" | "outro";
@@ -192,6 +193,8 @@ export interface Database {
         Insert: {
           id?: string;
           user_id: string;
+          /** Filled by the trigger with the creator's personal organization */
+          organization_id?: string;
           name: string;
           volume: number;
           type: "vinil" | "fibra" | "alvenaria" | "azulejo" | "pastilha" | "pintura" | "outro";
@@ -498,6 +501,59 @@ export interface Database {
         Update: Record<never, never>;
         Relationships: [];
       };
+      // Migration 017 — organizations, memberships, pool sharing
+      organizations: {
+        Row: {
+          id: string;
+          name: string;
+          kind: "personal" | "business";
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      memberships: {
+        Row: {
+          organization_id: string;
+          user_id: string;
+          role: "owner" | "admin" | "technician" | "client";
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      pool_shares: {
+        Row: {
+          pool_id: string;
+          user_id: string;
+          permission: "read" | "write";
+          granted_by: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: { permission?: "read" | "write" };
+        Relationships: [];
+      };
+      pool_invitations: {
+        Row: {
+          id: string;
+          pool_id: string;
+          token_hash: string;
+          permission: "read" | "write";
+          created_by: string | null;
+          created_at: string;
+          expires_at: string;
+          accepted_by: string | null;
+          accepted_at: string | null;
+          revoked_at: string | null;
+        };
+        Insert: never;
+        Update: { revoked_at?: string | null };
+        Relationships: [];
+      };
     };
     Views: {
       // Migration 016 — sum of pump_runtime_logs per equipment (security_invoker)
@@ -511,6 +567,45 @@ export interface Database {
       };
     };
     Functions: {
+      // Migration 017
+      can_read_pool: { Args: { p_pool_id: string }; Returns: boolean };
+      can_write_pool: { Args: { p_pool_id: string }; Returns: boolean };
+      can_manage_pool: { Args: { p_pool_id: string }; Returns: boolean };
+      pool_access: { Args: { p_pool_id: string }; Returns: "manage" | "write" | "read" | null };
+      my_pool_access: {
+        Args: Record<string, never>;
+        Returns: { pool_id: string; access: "manage" | "write" | "read" }[];
+      };
+      pool_members: {
+        Args: { p_pool_id: string };
+        Returns: { user_id: string; email: string | null; access: "manage" | "write" | "read"; via: "organization" | "share" }[];
+      };
+      create_pool_invitation: {
+        Args: { p_pool_id: string; p_permission: "read" | "write" };
+        Returns: { id: string; token: string; expires_at: string }[];
+      };
+      get_pool_invitation: {
+        Args: { p_token: string };
+        Returns: {
+          pool_id: string;
+          pool_name: string;
+          permission: "read" | "write";
+          inviter_email: string | null;
+          expires_at: string;
+          status: "valid" | "expired" | "used" | "revoked" | "member";
+        }[];
+      };
+      accept_pool_invitation: { Args: { p_token: string }; Returns: string };
+      pool_cya_applications: {
+        Args: { p_pool_id: string; p_since: string };
+        Returns: {
+          quantity_used: number;
+          unit: string;
+          applied_at: string;
+          catalog_key: string | null;
+          concentration: number | null;
+        }[];
+      };
       apply_product_usage: {
         Args: {
           p_product_id: string;

@@ -3,28 +3,33 @@ import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { EquipmentCard } from "@/components/equipment/EquipmentCard";
 import { EquipmentFormButton } from "@/components/equipment/EquipmentFormButton";
-import { getEquipment, getEquipmentLogs, getPools } from "@/lib/supabase/queries";
+import { getEquipment, getEquipmentLogs, getPoolAccess, getPools } from "@/lib/supabase/queries";
+import { canWrite } from "@/lib/sharing";
+import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
 import { EQUIPMENT_REFS_SOURCE, EQUIPMENT_REFS_VERSION } from "@/lib/equipment";
 import { getTodayBrazil } from "@/lib/utils/date";
 
 export default async function EquipamentosPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  // RLS: getPools only returns the user's pools, so a foreign id is simply not found
+  // RLS: getPools only returns pools the user can read (own or shared)
   const pool = (await getPools()).find((p) => p.id === id);
   if (!pool) notFound();
 
   const equipment = await getEquipment(pool.id);
   const logs = await getEquipmentLogs(equipment.map((e) => e.id));
   const today = getTodayBrazil();
+  const access = await getPoolAccess(pool.id);
+  const writable = canWrite(access);
 
   return (
     <main className="pb-24 max-w-lg mx-auto w-full">
       <Header
         title="Equipamentos"
         subtitle={<Link href={`/piscinas/${pool.id}`} className="hover:underline">← {pool.name}</Link>}
-        action={<EquipmentFormButton poolId={pool.id} />}
+        action={writable ? <EquipmentFormButton poolId={pool.id} /> : undefined}
       />
       <div className="px-4 flex flex-col gap-4">
+        <SharedPoolNotice access={access} />
         {equipment.length === 0 ? (
           <div className="glass p-6 flex flex-col items-center gap-3 text-center">
             <span className="text-3xl" aria-hidden>⚙️</span>
@@ -32,10 +37,10 @@ export default async function EquipamentosPage({ params }: { params: Promise<{ i
             <p className="text-xs text-ocean-400">
               Cadastre a bomba e o filtro para calcular o tempo de filtração, acompanhar a pressão e saber quando retrolavar.
             </p>
-            <EquipmentFormButton poolId={pool.id} label="Cadastrar equipamento" />
+            {writable && <EquipmentFormButton poolId={pool.id} label="Cadastrar equipamento" />}
           </div>
         ) : (
-          equipment.map((e) => <EquipmentCard key={e.id} equipment={e} logs={logs} today={today} poolName={pool.name} />)
+          equipment.map((e) => <EquipmentCard key={e.id} equipment={e} logs={logs} today={today} poolName={pool.name} canWrite={writable} />)
         )}
 
         <div className="flex justify-between text-xs">

@@ -6,10 +6,12 @@ interface Props {
   poolId: string;
   plan: TreatmentPlanWithSteps | null;
   dosages: DosageRecommendation[];
+  /** Read-only members of a shared pool can't create plans */
+  canWrite?: boolean;
 }
 
 /** Entry point to the treatment plan + diagnosis from the dashboard */
-export function PlanCta({ poolId, plan, dosages }: Props) {
+export function PlanCta({ poolId, plan, dosages, canWrite = true }: Props) {
   const current = plan?.steps.find((s) => s.status === "pending");
 
   return (
@@ -32,7 +34,7 @@ export function PlanCta({ poolId, plan, dosages }: Props) {
           </span>
         </Link>
       ) : (
-        dosages.length > 0 && <CreatePlanButton poolId={poolId} />
+        dosages.length > 0 && canWrite && <CreatePlanButton poolId={poolId} />
       )}
       <Link href="/diagnostico" className="text-xs text-ocean-400 underline self-center">
         Problema na água? Faça o diagnóstico

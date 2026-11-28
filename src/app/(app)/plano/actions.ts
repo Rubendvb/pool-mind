@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { applyProduct } from "@/lib/supabase/applications";
+import { requirePoolAccess } from "@/lib/supabase/access";
 import { fetchCarryOverSteps } from "@/lib/supabase/queries/treatment";
 import { calcDosages, ENGINE_VERSION, RANGES_VERSION } from "@/lib/chemistry";
 import { buildPlanSteps, canApply, isPlanFinished, stepStates } from "@/lib/treatment/plan";
@@ -30,7 +31,10 @@ export async function createTreatmentPlan(poolId: string) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
-  // RLS: only the user's own pools are visible
+  const access = await requirePoolAccess(supabase, id.data, "write");
+  if (!access.ok) return { error: access.error };
+
+  // Doses use the caller's own products and rules (stock is personal, also in shared pools)
   const { data: pool } = await supabase.from("pools").select("id, volume, type").eq("id", id.data).maybeSingle();
   if (!pool) return { error: "Piscina não encontrada" };
   if (!(pool.volume > 0)) return { error: "Configure o volume da piscina antes de gerar o plano." };
@@ -119,6 +123,11 @@ export async function cancelTreatmentPlan(planId: string) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
+  const { data: plan } = await supabase.from("treatment_plans").select("pool_id").eq("id", id.data).maybeSingle();
+  if (!plan) return { error: "Plano não encontrado" };
+  const access = await requirePoolAccess(supabase, plan.pool_id, "write");
+  if (!access.ok) return { error: access.error };
+
   const { error } = await supabase
     .from("treatment_plans")
     .update({ status: "cancelled", finished_at: new Date().toISOString() })
@@ -157,6 +166,8 @@ export async function completePlanStep(input: {
     .maybeSingle();
   if (!plan) return { error: "Plano não encontrado" };
   if (plan.status !== "active") return { error: "Este plano já foi encerrado." };
+  const access = await requirePoolAccess(supabase, plan.pool_id, "write");
+  if (!access.ok) return { error: access.error };
 
   const [{ data: stepsData }, { data: last }] = await Promise.all([
     supabase.from("treatment_steps").select("*").eq("plan_id", plan.id).order("position"),
@@ -200,6 +211,13 @@ export async function completePlanStep(input: {
   if (mode === "apply") {
     if (!canApply(step) || !step.product_id) {
       return { error: "Esta etapa não tem um produto com dose calculada para debitar do estoque." };
+    }
+    // Shared pools: a plan made by another member points at THEIR stock (RLS hides it)
+    const { data: ownProduct } = await supabase.from("products").select("id").eq("id", step.product_id).maybeSingle();
+    if (!ownProduct) {
+      return {
+        error: "O produto desta etapa é do estoque de quem criou o plano. Use \"Feito\" para registrar sem debitar o seu estoque.",
+      };
     }
     // Step id as idempotency key: a retry after a failure below never debits twice
     const result = await applyProduct(supabase, {

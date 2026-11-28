@@ -87,14 +87,28 @@ export const getCarryOverSteps = cache(async (poolId: string, nowIso: string) =>
 const CYA_LOOKBACK_DAYS = 180;
 
 /**
- * Applications attributed to a pool after `since` (for the CYA estimate).
- * product_applications has no pool_id: an application belongs to the pool of the
- * measurement it was made from. Applications without a measurement are ignored.
+ * Applications attributed to a pool after `since` (for the CYA estimate), from
+ * every member of the pool. product_applications has no pool_id: an application
+ * belongs to the pool of the measurement it was made from. Applications without a
+ * measurement are ignored. Uses pool_cya_applications() (migration 017), which
+ * returns only the fields the estimate needs; falls back to the caller's own
+ * applications when the function isn't there yet.
  */
 export const getCyaApplications = cache(
   async (poolId: string, since: string | null): Promise<CyaApplication[]> => {
     const supabase = await createClient();
     const from = since ?? new Date(Date.now() - CYA_LOOKBACK_DAYS * 86_400_000).toISOString();
+
+    const shared = await supabase.rpc("pool_cya_applications", { p_pool_id: poolId, p_since: from });
+    if (!shared.error) {
+      return (shared.data ?? []).map((a) => ({
+        quantity_used: Number(a.quantity_used),
+        unit: a.unit,
+        applied_at: a.applied_at,
+        catalog_key: a.catalog_key,
+        concentration: a.concentration === null ? null : Number(a.concentration),
+      }));
+    }
 
     const { data: apps, error } = await supabase
       .from("product_applications")

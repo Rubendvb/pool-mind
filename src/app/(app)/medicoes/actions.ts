@@ -5,13 +5,21 @@ import { log } from "@/lib/logger";
 import { idSchema, parse, parseForm } from "@/lib/validation/common";
 import { measurementSchema, newMeasurementSchema } from "@/lib/validation/schemas";
 import { isOwnPhotoPath } from "@/lib/photos";
+import { requirePoolAccess } from "@/lib/supabase/access";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
-// measurements don't have user_id — ownership is verified through the user's pools
-async function userPoolIds(supabase: Client, userId: string): Promise<string[]> {
-  const { data } = await supabase.from("pools").select("id").eq("user_id", userId);
-  return (data ?? []).map((p) => p.id);
+// measurements don't have user_id — access is checked on their pool (own or
+// shared with 'write'). Returns the pool id or an error.
+async function writableMeasurementPool(
+  supabase: Client,
+  measurementId: string
+): Promise<{ poolId: string } | { error: string }> {
+  const { data } = await supabase.from("measurements").select("pool_id").eq("id", measurementId).maybeSingle();
+  if (!data) return { error: "Medição não encontrada" };
+  const access = await requirePoolAccess(supabase, data.pool_id, "write");
+  if (!access.ok) return { error: access.error };
+  return { poolId: data.pool_id };
 }
 
 function revalidateMeasurementViews() {
@@ -29,14 +37,14 @@ export async function deleteMeasurement(id: string) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
-  const poolIds = await userPoolIds(supabase, user.id);
-  if (poolIds.length === 0) return { error: "Piscina não encontrada" };
+  const pool = await writableMeasurementPool(supabase, parsedId.data);
+  if ("error" in pool) return { error: pool.error };
 
   const { error } = await supabase
     .from("measurements")
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", parsedId.data)
-    .in("pool_id", poolIds);
+    .eq("pool_id", pool.poolId);
 
   if (error) {
     log({ level: "error", action: "deleteMeasurement", userId: user.id, measurementId: id, error: error.message });
@@ -57,8 +65,8 @@ export async function editMeasurement(id: string, formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
 
-  const poolIds = await userPoolIds(supabase, user.id);
-  if (poolIds.length === 0) return { error: "Piscina não encontrada" };
+  const pool = await writableMeasurementPool(supabase, parsedId.data);
+  if ("error" in pool) return { error: pool.error };
 
   const { measured_at, ...values } = input.data;
 
@@ -66,7 +74,7 @@ export async function editMeasurement(id: string, formData: FormData) {
     .from("measurements")
     .update({ ...values, ...(measured_at ? { measured_at } : {}) })
     .eq("id", parsedId.data)
-    .in("pool_id", poolIds);
+    .eq("pool_id", pool.poolId);
 
   if (error) {
     log({ level: "error", action: "editMeasurement", userId: user.id, measurementId: id, error: error.message });
@@ -94,15 +102,24 @@ export async function addMeasurement(poolId: string, formData: FormData) {
     return { error: "Foto inválida. Envie a imagem novamente." };
   }
 
-  // The new-measurement form lets the user adjust the current water volume
-  // (e.g. pool partially drained) before dosages are calculated.
-  const { error: poolError } = await supabase
-    .from("pools")
-    .update({ volume: pool_volume })
-    .eq("id", parsedPoolId.data)
-    .eq("user_id", user.id);
+  const access = await requirePoolAccess(supabase, parsedPoolId.data, "write");
+  if (!access.ok) return { error: access.error };
 
-  if (poolError) return { error: poolError.message };
+  // The new-measurement form lets the user adjust the current water volume
+  // (e.g. pool partially drained) before dosages are calculated. Volume is an
+  // attribute of the pool: only its managers change it.
+  const { data: pool } = await supabase.from("pools").select("volume").eq("id", parsedPoolId.data).maybeSingle();
+  if (!pool) return { error: "Piscina não encontrada" };
+  if (pool.volume !== pool_volume) {
+    if (access.access !== "manage") {
+      return { error: "Só quem administra a piscina pode alterar o volume. Mantenha o volume atual." };
+    }
+    const { error: poolError } = await supabase
+      .from("pools")
+      .update({ volume: pool_volume })
+      .eq("id", parsedPoolId.data);
+    if (poolError) return { error: poolError.message };
+  }
 
   const { error } = await supabase.from("measurements").insert({
     pool_id: parsedPoolId.data,

@@ -97,7 +97,7 @@ src/
 ### Tabelas
 
 **`pools`** — várias por usuário; a ativa fica no cookie `active_pool_id`
-- `id`, `user_id`, `name`, `volume` (litros — fonte de verdade das dosagens), `type` (revestimento: vinil/fibra/alvenaria/azulejo/pastilha/pintura/outro), `created_at`
+- `id`, `user_id` (quem criou), `organization_id` (preenchido por trigger com a organização pessoal), `name`, `volume` (litros — fonte de verdade das dosagens), `type` (revestimento: vinil/fibra/alvenaria/azulejo/pastilha/pintura/outro), `created_at`
 - Geometria: `shape` (rectangular/square/round/oval/free), `length_m`, `width_m`, `diameter_m`, `depth_min_m`, `depth_max_m`, `volume_adjustment_l`, `surface_area_m2`, `installed_at`
 
 **`measurements`**
@@ -106,8 +106,12 @@ src/
 **`tasks`**
 - `id`, `user_id`, `title`, `category` (piscina/casa/jardim), `frequency` (diaria/semanal/quinzenal/mensal), `next_due` (date), `status` (pendente/concluida/atrasada), `created_at`
 
+**`organizations`/`memberships`** — organização pessoal de cada usuário (`owner`); papéis `owner/admin/technician/client`. Clientes só leem (escrita via funções, Fase 13)
+
+**`pool_shares`** (`pool_id`, `user_id`, `permission` read/write) e **`pool_invitations`** (hash SHA-256 do token, expira em 7 dias, uso único)
+
 ### RLS
-Todas as tabelas têm RLS ativo. Cada usuário só acessa os próprios dados.
+Todas as tabelas têm RLS ativo. Dados pessoais (produtos, regras, tarefas, push, aplicações) por `user_id`. Dados da piscina (piscina, medições, planos, equipamentos, logs, fotos) por `pool_access(pool_id)` → `manage` | `write` | `read` | null (organização ou compartilhamento); policies usam `can_read_pool`/`can_write_pool`/`can_manage_pool` (SECURITY DEFINER, evitam recursão). Testes de RLS: `npm run test:sql` (PGlite + `supabase/tests/*.test.sql`).
 
 ### Trigger
 `trg_advance_task_due` — ao marcar uma tarefa como `concluida`, recalcula `next_due` e redefine `status = 'pendente'` automaticamente.
@@ -120,6 +124,7 @@ Aplicadas pelo SQL Editor do Supabase, em ordem (lista completa no README). Dest
 - `013_pool_geometry_photos.sql` — geometria da piscina, revestimentos novos, bucket privado `measurement-photos`
 - `014_treatment_plans.sql` — `treatment_plans` (1 ativo por piscina) e `treatment_steps`; RLS checa posse da piscina/produto; só colunas de execução são atualizáveis (grants por coluna); sem DELETE
 - `016_equipment.sql` — `pool_equipment` (tipo e piscina fixos após criar; grants por coluna), `filter_pressure_logs` (sempre em kgf/cm²), `equipment_maintenance_logs`, `pump_runtime_logs` (1 por dia; total somado na view `pump_runtime_totals`, `security_invoker`); RLS checa posse via piscina e o tipo do equipamento; logs append-only (sem UPDATE, só DELETE)
+- `017_multitenancy.sql` — organizações (backfill + trigger em `auth.users`), `pools.organization_id`, `pool_shares`, `pool_invitations`, funções de acesso, policies reescritas, RPCs `create_pool_invitation`/`get_pool_invitation`/`accept_pool_invitation`/`pool_members`/`my_pool_access`/`pool_cya_applications`; `apply_product_usage` aceita medição de piscina com `write`
 
 ---
 
@@ -159,7 +164,8 @@ Cada recomendação traz `effect` (parâmetro corrigido) e `requiresRetest` (dos
 **Queries:**
 - Sempre via `@/lib/supabase/queries` (pasta `src/lib/supabase/queries/`, um arquivo por domínio + `index.ts`)
 - `getPool()` devolve a **piscina ativa** (cookie `active_pool_id`, validado contra as piscinas do usuário; senão a mais antiga). `getPools()` lista todas. Trocar a ativa: `setActivePool` em `src/app/(app)/piscinas/actions.ts`
-- Nunca assumir uma piscina só com `.single()` por `user_id`: verificar posse por `.in("pool_id", poolIds)`
+- Nunca filtrar piscina por `user_id` (piscinas podem ser compartilhadas): RLS limita a leitura; antes de gravar, Server Actions chamam `requirePoolAccess(supabase, poolId, "write" | "manage")` (`src/lib/supabase/access.ts`) — um UPDATE barrado pela RLS afeta 0 linhas sem erro
+- UI: `getPoolAccess(poolId)` / `getPoolAccessMap()` + `canWrite`/`canManage` de `@/lib/sharing` para esconder ações; `<SharedPoolNotice>` nas páginas da piscina
 - Funções de leitura usam `cache()` do React para deduplicação por request
 - Mutações (insert/update) chamam `revalidatePath()` para invalidar o cache
 
@@ -209,6 +215,12 @@ Fase 11 ✅ concluída (requer aplicar a migration `016_equipment.sql`):
 - Domínio puro em `src/lib/equipment/`: `calcFiltration` (nominal = menor vazão entre bomba e filtro, otimista; efetiva só com vazão medida — sem fator de perda inventado), `flowFromBucketTest`, `pressureStatus` (alerta com filtro limpo + `BACKWASH_PRESSURE_RISE_KGF`; sem pressão de referência não há alerta), `pumpHours`, catálogo/presets e as 6 posições da válvula. Valores em `references.ts` (`EQUIPMENT_REFS_VERSION`) são **referência — validar**
 - `/piscinas/[id]/filtracao` (calculadora + horas de bomba) e `/piscinas/[id]/valvula` (diagrama SVG por posição + alerta fixo "SEMPRE DESLIGUE A BOMBA…"). Detalhes da piscina linkam as três e avisam filtro com pressão alta
 
-Próxima: Fase 12 — Multi-tenant + compartilhamento (migration 017).
+Fase 12 ✅ concluída (requer aplicar a migration `017_multitenancy.sql`):
+- Compartilhamento em `/piscinas/[id]/compartilhar` (convite por link + WhatsApp, permissão, remover, convites pendentes) e aceite em `/convite/[token]`; membro sai em `/piscinas/[id]`. Middleware/login/callback preservam `?next=` (`safeNextPath`)
+- Domínio puro em `src/lib/sharing/` (níveis, mensagens, token, links); actions de compartilhar em `piscinas/[id]/compartilhar/actions.ts`
+- Leitor não vê botões de escrita (dashboard, medições, plano, equipamentos); volume só muda com `manage`; estoque é de quem aplica (etapa com produto de outro membro → "Feito")
+- Decisões e limites: `docs/LEVANTAMENTO_MELHORIAS.md` §12.1
 
-> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/`, `lib/photos*.ts`, `app/(app)/plano/`, `app/(app)/diagnostico/`, `components/{treatment,diagnosis}/`, `lib/treatment/`, `lib/diagnosis/`, `app/(app)/piscinas/[id]/{equipamentos,filtracao,valvula}/`, `components/equipment/` e `lib/equipment/`.
+Próxima: Fase 13 — B2B campo (CRM, agenda, atendimento offline, PDF, WhatsApp).
+
+> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/`, `lib/photos*.ts`, `app/(app)/plano/`, `app/(app)/diagnostico/`, `components/{treatment,diagnosis}/`, `lib/treatment/`, `lib/diagnosis/`, `app/(app)/piscinas/[id]/{equipamentos,filtracao,valvula,compartilhar}/`, `app/(app)/convite/[token]/`, `components/{equipment,sharing}/`, `lib/equipment/`, `lib/sharing/`, `supabase/tests/` e `scripts/test-sql.mjs`.

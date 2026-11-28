@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { parseForm } from "@/lib/validation/common";
 import { signInSchema, signUpSchema } from "@/lib/validation/schemas";
+import { safeNextPath } from "@/lib/sharing";
 
 export async function signInWithEmail(formData: FormData) {
   const input = parseForm(signInSchema, formData);
@@ -12,7 +13,7 @@ export async function signInWithEmail(formData: FormData) {
 
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { error: error.message };
-  redirect("/");
+  redirect(safeNextPath(formData.get("next")));
 }
 
 export async function signUpWithEmail(formData: FormData) {
@@ -20,12 +21,15 @@ export async function signUpWithEmail(formData: FormData) {
   if (!input.ok) return { error: input.error };
   const { email, password } = input.data;
   const supabase = await createClient();
+  const next = safeNextPath(formData.get("next"));
+  const callback = new URL("/auth/callback", process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000");
+  if (next !== "/") callback.searchParams.set("next", next);
 
   const { error } = await supabase.auth.signUp({
     email,
     password,
     options: {
-      emailRedirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/auth/callback`,
+      emailRedirectTo: callback.toString(),
     },
   });
   if (error) return { error: error.message };

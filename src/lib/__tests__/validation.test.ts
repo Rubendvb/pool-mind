@@ -9,6 +9,7 @@ import {
   pressureLogSchema,
   runtimeLogSchema,
   poolSchema,
+  POOL_UPDATABLE_COLUMNS,
   dosageRuleSchema,
   measurementSchema,
   newMeasurementSchema,
@@ -104,6 +105,20 @@ describe("poolVolumeSchema", () => {
 });
 
 describe("poolSchema", () => {
+  it("só envia colunas liberadas no GRANT UPDATE de pools (migration 017)", () => {
+    const allowed = new Set<string>(POOL_UPDATABLE_COLUMNS);
+    const forms: Record<string, string>[] = [
+      { name: "Livre", type: "vinil", shape: "free", volume: "30000" },
+      { name: "Ret", type: "fibra", shape: "rectangular", length_m: "8", width_m: "4", depth_min_m: "1", depth_max_m: "1,5" },
+      { name: "Red", type: "alvenaria", shape: "round", diameter_m: "4", depth_max_m: "1,2", installed_at: "2020-01-01" },
+    ];
+    for (const f of forms) {
+      const r = parseForm(poolSchema, form(f));
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(Object.keys(r.data).filter((k) => !allowed.has(k))).toEqual([]);
+    }
+  });
+
   it("tipo fora do enum → erro", () => {
     const r = parseForm(poolSchema, form({ name: "Casa", volume: "30000", type: "madeira" }));
     expect(r).toEqual({ ok: false, error: "Revestimento inválido" });

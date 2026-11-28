@@ -52,11 +52,14 @@ export function EquipmentCard({
   logs,
   today,
   poolName,
+  canWrite = true,
 }: {
   equipment: PoolEquipment;
   logs: EquipmentLogs;
   today: string;
   poolName: string;
+  /** false for read-only members of a shared pool */
+  canWrite?: boolean;
 }) {
   const kind = EQUIPMENT_KIND_LABEL[e.kind];
   const pressure = logs.pressure.filter((l) => l.equipment_id === e.id);
@@ -93,14 +96,14 @@ export function EquipmentCard({
             <p className="text-xs text-ocean-400">{[e.brand, e.model].filter(Boolean).join(" · ")}</p>
           )}
         </div>
-        <div className="flex gap-1.5 shrink-0">
+        {canWrite && <div className="flex gap-1.5 shrink-0">
           <EquipmentFormButton
             poolId={e.pool_id}
             equipment={e}
             className="glass px-3 py-1.5 text-xs font-semibold text-ocean-300 hover:text-white transition-colors rounded-lg"
           />
           <DeleteEquipmentButton equipmentId={e.id} name={e.name} />
-        </div>
+        </div>}
       </header>
 
       <dl className="flex flex-col gap-1">
@@ -147,17 +150,17 @@ export function EquipmentCard({
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      {canWrite && <div className="flex flex-wrap gap-2">
         {e.kind === "filter" && <PressureLogButton equipmentId={e.id} />}
         {e.kind === "pump" && <RuntimeLogButton equipmentId={e.id} today={today} />}
         <MaintenanceLogButton equipmentId={e.id} kinds={maintenanceKindsFor(e.kind, e.filter_media)} />
-      </div>
+      </div>}
 
       {pressure.length > 0 && (
         <LogList title="Pressão">
           {pressure.slice(0, 5).map((l) => (
             <LogRow key={l.id} left={formatDateTimeBR(l.measured_at)} right={formatKgf(Number(l.pressure_kgf))} notes={l.notes}>
-              <DeleteLogButton type="pressure" logId={l.id} />
+              {canWrite && <DeleteLogButton type="pressure" logId={l.id} />}
             </LogRow>
           ))}
         </LogList>
@@ -167,7 +170,7 @@ export function EquipmentCard({
         <LogList title="Horas de funcionamento">
           {runtime.slice(0, 7).map((l) => (
             <LogRow key={l.id} left={fmtDate(l.run_date)} right={`${fmtNum(Number(l.hours), 2)} h`} notes={l.notes}>
-              <DeleteLogButton type="runtime" logId={l.id} />
+              {canWrite && <DeleteLogButton type="runtime" logId={l.id} />}
             </LogRow>
           ))}
         </LogList>
@@ -177,7 +180,7 @@ export function EquipmentCard({
         <LogList title="Manutenções">
           {maintenance.slice(0, 5).map((l) => (
             <LogRow key={l.id} left={formatDateTimeBR(l.performed_at)} right={MAINTENANCE_KIND_LABEL[l.kind]} notes={l.notes}>
-              <DeleteLogButton type="maintenance" logId={l.id} />
+              {canWrite && <DeleteLogButton type="maintenance" logId={l.id} />}
             </LogRow>
           ))}
         </LogList>

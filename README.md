@@ -86,18 +86,22 @@ supabase/migrations/013_pool_geometry_photos.sql
 supabase/migrations/014_treatment_plans.sql
 supabase/migrations/015_dosage_rule_tables.sql
 supabase/migrations/016_equipment.sql
+supabase/migrations/017_multitenancy.sql
 ```
 
 A migration 013 também cria o bucket privado `measurement-photos` no Supabase Storage, com regras que só deixam cada usuário acessar a própria pasta.
 A migration 014 cria os planos de tratamento (`treatment_plans`, `treatment_steps`).
 A migration 015 adiciona `product_dosage_rules.dose_table` (regra de dosagem em tabela pela leitura, como no rótulo do fabricante).
 A migration 016 cria os equipamentos da piscina (`pool_equipment`) e os registros de pressão do filtro, manutenção e horas de bomba (`filter_pressure_logs`, `equipment_maintenance_logs`, `pump_runtime_logs`).
+A migration 017 cria organizações (cada usuário ganha uma organização pessoal, inclusive os já existentes), compartilhamento de piscina (`pool_shares`) e convites por link (`pool_invitations`), e reescreve as regras de acesso (RLS) de piscinas, medições, planos, equipamentos e fotos. Ela também cria um gatilho em `auth.users` para criar a organização pessoal no cadastro.
 
 Em seguida, vá em **Authentication → URL Configuration** e adicione às Redirect URLs:
 
 ```
-http://localhost:3000/auth/callback
+http://localhost:3000/auth/callback**
 ```
+
+O `**` permite o parâmetro `?next=`: quem abre um link de convite sem conta volta para o convite depois de confirmar o e-mail.
 
 ---
 
@@ -121,6 +125,7 @@ Acesse `http://localhost:3000`.
 | `npm test` | Executa os testes (Vitest) |
 | `npm run test:watch` | Testes em modo watch |
 | `npm run test:coverage` | Relatório de cobertura |
+| `npm run test:sql` | Aplica todas as migrations num Postgres em memória (PGlite) e roda os testes de RLS em `supabase/tests/` |
 | `npm run lint` | ESLint |
 
 ---

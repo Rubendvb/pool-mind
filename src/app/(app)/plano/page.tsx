@@ -9,8 +9,11 @@ import {
   getMeasurements,
   getPlanHistory,
   getPool,
+  getPoolAccess,
   getProducts,
 } from "@/lib/supabase/queries";
+import { canWrite } from "@/lib/sharing";
+import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
 import { stepStates } from "@/lib/treatment/plan";
 import { formatDateTimeBR } from "@/lib/utils/date";
 import type { Product, TreatmentPlanStatus } from "@/types";
@@ -28,12 +31,14 @@ export default async function PlanoPage() {
   const pool = await getPool();
   if (!pool) redirect("/");
 
-  const [plan, measurements, history, products] = await Promise.all([
+  const [plan, measurements, history, products, access] = await Promise.all([
     getActivePlan(pool.id),
     getMeasurements(pool.id, 1),
     getPlanHistory(pool.id),
     getProducts(),
+    getPoolAccess(pool.id),
   ]);
+  const writable = canWrite(access);
   const latest = measurements[0] ?? null;
   const serverNow = new Date().toISOString();
   const carryOver = plan ? await getCarryOverSteps(pool.id, serverNow) : [];
@@ -64,6 +69,7 @@ export default async function PlanoPage() {
         }
       />
       <div className="px-4 flex flex-col gap-4">
+        <SharedPoolNotice access={access} />
         {plan ? (
           <>
             <div className="glass p-4 flex flex-col gap-1">
@@ -76,7 +82,7 @@ export default async function PlanoPage() {
               </p>
             </div>
 
-            {newerMeasurement && (
+            {newerMeasurement && writable && (
               <div className="glass border border-status-warning/30 p-4 flex flex-col gap-2">
                 <p className="text-sm font-semibold text-status-warning">🧪 Nova medição registrada</p>
                 <p className="text-xs text-ocean-300">
@@ -94,13 +100,14 @@ export default async function PlanoPage() {
               products={products as Product[]}
               lastMeasurementAt={latest?.measured_at ?? null}
               serverNow={serverNow}
+              readOnly={!writable}
             />
 
             <div className="flex justify-between items-center">
               <Link href="/diagnostico" className="text-xs text-ocean-400 underline">
                 Problema na água? Diagnóstico
               </Link>
-              <CancelPlanButton planId={plan.id} />
+              {writable && <CancelPlanButton planId={plan.id} />}
             </div>
           </>
         ) : (
@@ -112,7 +119,7 @@ export default async function PlanoPage() {
                 <p className="text-xs text-ocean-400">
                   O plano usa a última medição ({formatDateTimeBR(latest.measured_at)}) e organiza as correções em etapas.
                 </p>
-                <CreatePlanButton poolId={pool.id} />
+                {writable && <CreatePlanButton poolId={pool.id} />}
               </>
             ) : (
               <Link href="/medicoes" className="text-xs text-ocean-400 underline">

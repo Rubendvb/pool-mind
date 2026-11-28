@@ -13,6 +13,7 @@ import { maintenanceKindsFor, TASK_PRESETS, taskPresetsFor } from "@/lib/equipme
 import type { EquipmentKind, FilterMedia } from "@/types";
 import { getTodayBrazil } from "@/lib/utils/date";
 import { log } from "@/lib/logger";
+import { requirePoolAccess } from "@/lib/supabase/access";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -33,24 +34,27 @@ async function currentUser(supabase: Supabase) {
   return user;
 }
 
-/** The pool, only when it belongs to the user (RLS is the second line, not the only one) */
-async function ownPool(supabase: Supabase, userId: string, poolId: string) {
-  const { data } = await supabase.from("pools").select("id").eq("id", poolId).eq("user_id", userId).maybeSingle();
-  return data;
-}
+type Equipment = { id: string; pool_id: string; kind: EquipmentKind; name: string; filter_media: FilterMedia | null };
 
-/** The equipment, only when it and its pool belong to the user */
-async function ownEquipment(supabase: Supabase, userId: string, equipmentId: string) {
+/**
+ * The equipment and the caller's access to its pool (own or shared), checked
+ * by the database. RLS is the second line, not the only one: without this a
+ * read-only member's UPDATE would silently touch 0 rows.
+ */
+async function equipmentWithAccess(
+  supabase: Supabase,
+  equipmentId: string,
+  needed: "read" | "write"
+): Promise<{ equipment: Equipment } | { error: string }> {
   const { data } = await supabase
     .from("pool_equipment")
     .select("id, pool_id, kind, name, filter_media")
     .eq("id", equipmentId)
-    .eq("user_id", userId)
     .maybeSingle();
-  if (!data) return null;
-  const pool = await ownPool(supabase, userId, data.pool_id);
-  if (!pool) return null;
-  return data as { id: string; pool_id: string; kind: EquipmentKind; name: string; filter_media: FilterMedia | null };
+  if (!data) return { error: "Equipamento não encontrado" };
+  const access = await requirePoolAccess(supabase, data.pool_id, needed);
+  if (!access.ok) return { error: access.error };
+  return { equipment: data as Equipment };
 }
 
 // ─── Equipment CRUD ────────────────────────────────────────────────────────
@@ -64,7 +68,8 @@ export async function createEquipment(poolId: string, formData: FormData) {
   const supabase = await createClient();
   const user = await currentUser(supabase);
   if (!user) return { error: "Não autenticado" };
-  if (!(await ownPool(supabase, user.id, id.data))) return { error: "Piscina não encontrada" };
+  const access = await requirePoolAccess(supabase, id.data, "write");
+  if (!access.ok) return { error: access.error };
 
   const { error } = await supabase
     .from("pool_equipment")
@@ -85,8 +90,9 @@ export async function updateEquipment(equipmentId: string, formData: FormData) {
   const supabase = await createClient();
   const user = await currentUser(supabase);
   if (!user) return { error: "Não autenticado" };
-  const equipment = await ownEquipment(supabase, user.id, id.data);
-  if (!equipment) return { error: "Equipamento não encontrado" };
+  const found = await equipmentWithAccess(supabase, id.data, "write");
+  if ("error" in found) return { error: found.error };
+  const { equipment } = found;
   // The kind is fixed after creation (logs depend on it) and is not in the UPDATE grant
   const { kind, ...changes } = input.data;
   if (kind !== equipment.kind) return { error: "O tipo do equipamento não pode ser alterado" };
@@ -94,8 +100,7 @@ export async function updateEquipment(equipmentId: string, formData: FormData) {
   const { error } = await supabase
     .from("pool_equipment")
     .update(changes)
-    .eq("id", equipment.id)
-    .eq("user_id", user.id);
+    .eq("id", equipment.id);
   if (error) {
     log({ level: "error", action: "updateEquipment", userId: user.id, equipmentId, error: error.message });
     return { error: error.message };
@@ -111,10 +116,11 @@ export async function deleteEquipment(equipmentId: string) {
   const supabase = await createClient();
   const user = await currentUser(supabase);
   if (!user) return { error: "Não autenticado" };
-  const equipment = await ownEquipment(supabase, user.id, id.data);
-  if (!equipment) return { error: "Equipamento não encontrado" };
+  const found = await equipmentWithAccess(supabase, id.data, "write");
+  if ("error" in found) return { error: found.error };
+  const { equipment } = found;
 
-  const { error } = await supabase.from("pool_equipment").delete().eq("id", equipment.id).eq("user_id", user.id);
+  const { error } = await supabase.from("pool_equipment").delete().eq("id", equipment.id);
   if (error) {
     log({ level: "error", action: "deleteEquipment", userId: user.id, equipmentId, error: error.message });
     return { error: error.message };
@@ -133,8 +139,9 @@ export async function addPressureLog(equipmentId: string, formData: FormData) {
   const supabase = await createClient();
   const user = await currentUser(supabase);
   if (!user) return { error: "Não autenticado" };
-  const equipment = await ownEquipment(supabase, user.id, id.data);
-  if (!equipment) return { error: "Equipamento não encontrado" };
+  const found = await equipmentWithAccess(supabase, id.data, "write");
+  if ("error" in found) return { error: found.error };
+  const { equipment } = found;
   if (equipment.kind !== "filter") return { error: "A pressão é registrada no filtro" };
 
   const { error } = await supabase.from("filter_pressure_logs").insert({
@@ -160,8 +167,9 @@ export async function addMaintenanceLog(equipmentId: string, formData: FormData)
   const supabase = await createClient();
   const user = await currentUser(supabase);
   if (!user) return { error: "Não autenticado" };
-  const equipment = await ownEquipment(supabase, user.id, id.data);
-  if (!equipment) return { error: "Equipamento não encontrado" };
+  const found = await equipmentWithAccess(supabase, id.data, "write");
+  if ("error" in found) return { error: found.error };
+  const { equipment } = found;
   if (!maintenanceKindsFor(equipment.kind, equipment.filter_media).includes(input.data.kind)) {
     return { error: "Esse tipo de manutenção não se aplica a este equipamento" };
   }
@@ -189,8 +197,9 @@ export async function addRuntimeLog(equipmentId: string, formData: FormData) {
   const supabase = await createClient();
   const user = await currentUser(supabase);
   if (!user) return { error: "Não autenticado" };
-  const equipment = await ownEquipment(supabase, user.id, id.data);
-  if (!equipment) return { error: "Equipamento não encontrado" };
+  const found = await equipmentWithAccess(supabase, id.data, "write");
+  if ("error" in found) return { error: found.error };
+  const { equipment } = found;
   if (equipment.kind !== "pump") return { error: "As horas de funcionamento são registradas na bomba" };
 
   const { error } = await supabase.from("pump_runtime_logs").insert({
@@ -219,11 +228,13 @@ export async function deleteEquipmentLog(type: EquipmentLogType, logId: string) 
   const user = await currentUser(supabase);
   if (!user) return { error: "Não autenticado" };
 
-  const { error } = await supabase.from(LOG_TABLES[type]).delete().eq("id", id.data).eq("user_id", user.id);
+  // RLS: the author (while still a writer) or a pool manager
+  const { data: deleted, error } = await supabase.from(LOG_TABLES[type]).delete().eq("id", id.data).select("id");
   if (error) {
     log({ level: "error", action: "deleteEquipmentLog", userId: user.id, error: error.message });
     return { error: error.message };
   }
+  if (!deleted?.length) return { error: "Só quem registrou (ou quem administra a piscina) pode excluir este registro." };
   revalidateEquipmentViews();
 }
 
@@ -240,8 +251,9 @@ export async function createEquipmentTask(equipmentId: string, preset: string) {
   const supabase = await createClient();
   const user = await currentUser(supabase);
   if (!user) return { error: "Não autenticado" };
-  const equipment = await ownEquipment(supabase, user.id, input.data.equipmentId);
-  if (!equipment) return { error: "Equipamento não encontrado" };
+  const found = await equipmentWithAccess(supabase, input.data.equipmentId, "read");
+  if ("error" in found) return { error: found.error };
+  const { equipment } = found;
   if (!taskPresetsFor(equipment.kind, equipment.filter_media).includes(input.data.preset)) {
     return { error: "Essa tarefa não se aplica a este equipamento" };
   }

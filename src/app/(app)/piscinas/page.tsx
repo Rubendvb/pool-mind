@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { SetActivePoolButton } from "@/components/pools/SetActivePoolButton";
-import { getPool, getPools } from "@/lib/supabase/queries";
+import { getPool, getPoolAccessMap, getPools } from "@/lib/supabase/queries";
+import { ACCESS_LABEL } from "@/lib/sharing";
 import type { PoolShape, PoolType } from "@/types";
 
 const SHAPE_LABEL: Record<PoolShape, string> = {
@@ -23,7 +24,7 @@ const LINING_LABEL: Record<PoolType, string> = {
 };
 
 export default async function PiscinasPage() {
-  const [pools, active] = await Promise.all([getPools(), getPool()]);
+  const [pools, active, accessMap] = await Promise.all([getPools(), getPool(), getPoolAccessMap()]);
 
   return (
     <main className="pb-24 max-w-lg mx-auto w-full">
@@ -52,6 +53,9 @@ export default async function PiscinasPage() {
 
         {pools.map((p) => {
           const isActive = p.id === active?.id;
+          // null map = migration 017 not applied: every visible pool is the user's own
+          const access = accessMap ? accessMap[p.id] ?? null : "manage";
+          const shared = access !== null && access !== "manage";
           return (
             <div key={p.id} className={`glass p-4 flex flex-col gap-2 ${isActive ? "ring-1 ring-ocean-500" : ""}`}>
               <div className="flex items-start justify-between gap-2">
@@ -60,6 +64,11 @@ export default async function PiscinasPage() {
                   <p className="text-xs text-ocean-400">
                     {SHAPE_LABEL[p.shape ?? "free"]} · {LINING_LABEL[p.type]}
                   </p>
+                  {shared && (
+                    <p className="text-[10px] mt-1 inline-block font-semibold px-2 py-0.5 rounded-full border border-ocean-500/30 bg-ocean-500/10 text-ocean-200">
+                      <span aria-hidden>👥 </span>Compartilhada · {ACCESS_LABEL[access]}
+                    </p>
+                  )}
                 </div>
                 {isActive ? (
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-status-ok/30 bg-status-ok/10 text-status-ok">
@@ -75,7 +84,7 @@ export default async function PiscinasPage() {
                   {p.surface_area_m2 ? ` · ${Number(p.surface_area_m2).toLocaleString("pt-BR")} m²` : ""}
                 </span>
                 <Link href={`/piscinas/${p.id}`} className="text-ocean-400 underline">
-                  Detalhes e edição
+                  {shared ? "Detalhes" : "Detalhes e edição"}
                 </Link>
               </div>
             </div>

@@ -35,9 +35,11 @@ interface Props {
   poolVolume: number;
   poolName: string;
   poolType: PoolType;
+  /** false for read-only members of a shared pool */
+  canWrite?: boolean;
 }
 
-export async function ChemicalSection({ poolId, poolVolume, poolName, poolType }: Props) {
+export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, canWrite = true }: Props) {
   let measurements: Measurement[] = [];
   let products: Product[] = [];
   let rules: ProductDosageRule[] = [];
@@ -140,8 +142,9 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType }
                 products={products}
                 measurementId={latest?.id ?? null}
                 planActive={plan !== null}
+                canWrite={canWrite}
               />
-              <PlanCta poolId={poolId} plan={plan} dosages={dosages} />
+              <PlanCta poolId={poolId} plan={plan} dosages={dosages} canWrite={canWrite} />
             </div>
           </section>
         </>

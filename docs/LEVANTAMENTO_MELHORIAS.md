@@ -91,11 +91,11 @@ Legenda: ✅ existe · 🟡 parcial · ❌ não existe
 
 | Requisito | Status | Situação atual / gap |
 |---|---|---|
-| B2C: múltiplas piscinas | ❌ | `getPool()` faz `limit(1)` (`src/lib/supabase/queries.ts:14`) |
-| Organizações, memberships, papéis | ❌ | Tudo por `user_id` |
-| Isolamento entre empresas | 🟡 | RLS por usuário funciona; falta a camada organização |
-| Compartilhamento de piscina | ❌ | — |
-| Cliente final com acesso de leitura | ❌ | — |
+| B2C: múltiplas piscinas | ✅ | Fase 9: seletor + cookie `active_pool_id` |
+| Organizações, memberships, papéis | 🟡 | Fase 12: `organizations`/`memberships` com papéis `owner/admin/technician/client`; todo usuário tem uma organização pessoal. Organização empresarial e tela de equipe ficam para a Fase 13 |
+| Isolamento entre empresas | ✅ | Fase 12: acesso decidido por `pool_access()` (organização ou compartilhamento); testes de RLS entre usuários em `supabase/tests/` (`npm run test:sql`) |
+| Compartilhamento de piscina | ✅ | Fase 12: convite por link de uso único (7 dias, só o hash do token fica no banco), envio por WhatsApp, permissão "Pode editar" ou "Só leitura", remover/sair |
+| Cliente final com acesso de leitura | ✅ | Fase 12: permissão "Só leitura" (o papel `client` da organização dá o mesmo nível) |
 
 ### 3.2 Módulo A — cadastro, dimensionamento, hidráulica
 
@@ -426,7 +426,7 @@ Aviso legal fixo (dashboard, resultado, plano e PDF): *"As recomendações são 
 | `014_treatment_plans` ✅ | `treatment_plans` (1 ativo por piscina), `treatment_steps` (snapshot da recomendação + execução); aplicação de etapa usa `apply_product_usage` com `idempotency_key = step.id` |
 | `015_dosage_rule_tables` ✅ | `product_dosage_rules.dose_table` (dose em tabela pela leitura) |
 | `016_equipment` ✅ | `pool_equipment`, `filter_pressure_logs`, `equipment_maintenance_logs` (no lugar de `backwash_logs`: filtro de cartucho é lavado, não retrolavado), `pump_runtime_logs` + view `pump_runtime_totals`; logs append-only (sem UPDATE) |
-| `017_multitenancy` | `organizations`, `memberships`, `pool_shares`, `invitations`; `organization_id` nas tabelas de domínio; policies reescritas |
+| `017_multitenancy` ✅ | `organizations`, `memberships`, `pool_shares`, `pool_invitations`; `organization_id` **só em `pools`** (produtos, regras, tarefas e push continuam por usuário: o estoque é de quem aplica); funções `pool_access`/`can_*_pool`; policies de piscinas, medições, planos, equipamentos, logs e fotos reescritas; `apply_product_usage` aceita medição de piscina compartilhada com edição |
 | `018_field_service` | `clients`, `properties`, `service_visits`, `visit_photos`, `inventory_lots`, `inventory_movements`, `budgets`, `budget_items`, `notifications`, `audit_log` |
 
 ### 7.3 Diagrama ER (alvo)
@@ -656,8 +656,8 @@ Formato de erro: `{ "error": { "code": "FORBIDDEN", "message": "…", "details":
 | Requisito | Situação | Ação |
 |---|---|---|
 | Auth segura | ✅ Supabase Auth | Adicionar troca de senha in-app e opção de MFA para contas B2B |
-| RBAC | ❌ | `memberships.role` + `has_role()` |
-| Isolamento multi-tenant | 🟡 | RLS por organização + testes pgTAP que tentam ler dados de outra organização |
+| RBAC | 🟡 | Fase 12: `memberships.role` + `has_org_role()`; níveis por piscina `manage/write/read` em `pool_access()`. Sem tela de papéis ainda (Fase 13) |
+| Isolamento multi-tenant | ✅ | Fase 12: RLS por organização/compartilhamento + testes SQL que tentam ler e gravar dados de outro usuário (`supabase/tests/017_multitenancy.test.sql`, rodam no CI local com PGlite) |
 | Funções `SECURITY DEFINER` | 🔴 bug #3 | Revisar todas: `auth.uid()`, `search_path`, `REVOKE` de `anon` |
 | LGPD | ❌ | Exportar meus dados (JSON), excluir conta (cascade + anonimizar logs), política de privacidade, base legal para dados de clientes B2B |
 | Histórico químico imutável | 🟡 | Append-only + `audit_log` + `engine_version` em cada registro |
@@ -682,7 +682,7 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 | **9 — Piscina completa + multi-piscina** ✅ | Migration 013; seletor de piscina (cookie `pool_id`); Detalhes da Piscina; fotos nas medições; onboarding | 7 | Média | Refatorar todo uso de `getPool()` |
 | **10 — Plano de tratamento + diagnóstico** ✅ | Migration 014; stepper com temporizadores; `src/lib/diagnosis/`; controle de CYA | 8 | Alta | Árvores sem validação de especialista |
 | **11 — Equipamentos e hidráulica** ✅ | Migration 016; calculadora de filtração; válvula seletora; pressão e retrolavagem; tarefas ligadas a equipamentos | 9 | Média | — |
-| **12 — Multi-tenant + compartilhamento** | Migration 017; papéis; convites; compartilhamento familiar; testes pgTAP | 9 | Alta | Reescrita de policies; regressão de acesso |
+| **12 — Multi-tenant + compartilhamento** ✅ | Migration 017; papéis (estrutura); convites; compartilhamento familiar; testes de RLS (SQL puro + PGlite, no lugar de pgTAP) | 9 | Alta | Reescrita de policies; regressão de acesso |
 | **13 — B2B campo** | CRM, propriedades, agenda, atendimento offline, PDF, WhatsApp | 12 | Alta | Offline/sincronização |
 | **14 — ERP** | Lotes, movimentações, custo da visita, orçamentos, rentabilidade, equipe | 13 | Alta | — |
 | **15 — Inteligência** | IA explicando o resultado do motor (nunca calculando), tendências, previsão de esgotamento, OCR de fita, clima | 10 | Média | Alucinação: sempre mostrar os números do motor, não os da IA |
@@ -695,6 +695,18 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 - remover `pool_volume` do formulário de medição.
 
 ---
+
+### 12.1 Fase 12 — decisões e limites
+
+- **Escopo B2C:** organização pessoal + compartilhamento por piscina. `organization_id` só em `pools`; as demais tabelas da piscina herdam o acesso pelo `pool_id`. Produtos, regras de dosagem, tarefas e notificações seguem por usuário.
+- **Níveis de acesso por piscina** (`pool_access()`): dono/admin da organização → `manage` (editar/excluir a piscina, volume, convites); técnico ou convite "Pode editar" → `write` (medições, planos, aplicações, equipamentos e registros); cliente ou convite "Só leitura" → `read`.
+- **Segurança química entre pessoas:** todo membro vê todos os planos da piscina, então o intervalo de 4 h entre ácido e cloro vale mesmo quando cada etapa é aplicada por uma pessoa diferente.
+- **Plano aberto por duas pessoas:** a tela do plano relê os dados do servidor ao voltar para a aba e a cada minuto; a Server Action sempre revalida a etapa, então uma etapa não é registrada duas vezes (mas avise quem aplica fisicamente).
+- **Estoque:** a aplicação debita o estoque de quem aplica. Uma etapa de plano criada por outro membro aponta para o produto dele: quem não é o dono do produto usa "Feito" (registra sem débito).
+- **CYA estimado** soma as aplicações de todos os membros via `pool_cya_applications()`, que não expõe custo nem observações.
+- **Fotos:** um membro vê a foto de uma medição da piscina só se o dono da foto também tiver acesso à piscina (impede apontar uma medição para a foto de terceiros).
+- **Convites:** link `/convite/<token>` de uso único, 7 dias, até 10 pendentes por piscina; o login preserva `?next=` (com proteção contra open redirect).
+- **Pendências:** tarefas por piscina (hoje `tasks` não tem `pool_id`); organização empresarial, papéis na UI e transferência de piscina entre organizações (Fase 13); `audit_log`.
 
 ## 13. Critérios de aceite do próximo MVP (fases 7–9)
 

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { log } from "@/lib/logger";
 import { applyProduct } from "@/lib/supabase/applications";
+import { requirePoolAccess } from "@/lib/supabase/access";
 import { idSchema, parse } from "@/lib/validation/common";
 import { applicationSchema, poolVolumeSchema } from "@/lib/validation/schemas";
 
@@ -45,12 +46,10 @@ export async function updatePoolVolume(poolId: string, rawVolume: number) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Não autenticado" };
+  const access = await requirePoolAccess(supabase, id.data, "manage");
+  if (!access.ok) return { error: access.error };
 
-  const { error } = await supabase
-    .from("pools")
-    .update({ volume })
-    .eq("id", poolId)
-    .eq("user_id", user.id);
+  const { error } = await supabase.from("pools").update({ volume }).eq("id", id.data);
 
   if (error) return { error: error.message };
 

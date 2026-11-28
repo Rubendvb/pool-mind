@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { signInWithEmail, signUpWithEmail } from "./actions";
 
-export function LoginForm() {
+/** `next`: where to go after signing in (already sanitised on the server too) */
+export function LoginForm({ next }: { next?: string }) {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<{ error?: string; message?: string } | null>(null);
@@ -21,6 +22,7 @@ export function LoginForm() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      {next && <input type="hidden" name="next" value={next} />}
       <input
         type="email"
         name="email"

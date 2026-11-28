@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { safeNextPath } from '@/lib/sharing'
 
 // Routes reachable without a session:
 // - /login: sign-in page
@@ -38,11 +39,16 @@ export async function middleware(request: NextRequest) {
   )
 
   if (!user && !isPublic) {
-    return NextResponse.redirect(new URL('/login', request.url))
+    // Keep where the user was going (e.g. an invitation link) across the login
+    const login = new URL('/login', request.url)
+    const target = request.nextUrl.pathname + request.nextUrl.search
+    if (target !== '/') login.searchParams.set('next', target)
+    return NextResponse.redirect(login)
   }
 
   if (user && request.nextUrl.pathname === '/login') {
-    return NextResponse.redirect(new URL('/', request.url))
+    const next = safeNextPath(request.nextUrl.searchParams.get('next'))
+    return NextResponse.redirect(new URL(next, request.url))
   }
 
   return response

@@ -5,8 +5,10 @@ import { StatusDot } from "@/components/ui/StatusBadge";
 import { NewMeasurementButton } from "@/components/measurements/NewMeasurementButton";
 import { DeleteMeasurementButton } from "@/components/measurements/DeleteMeasurementButton";
 import { EditMeasurementButton } from "@/components/measurements/EditMeasurementButton";
-import { getPool, getPools, getMeasurements, getPhotoUrls } from "@/lib/supabase/queries";
-import { PoolSwitcher } from "@/components/pools/PoolSwitcher";
+import { getPool, getPoolAccess, getPools, getMeasurements, getPhotoUrls } from "@/lib/supabase/queries";
+import { canManage, canWrite } from "@/lib/sharing";
+import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
+import { ActivePoolSwitcher } from "@/components/pools/ActivePoolSwitcher";
 import { buildParameters, overallStatus } from "@/lib/chemistry";
 
 const PAGE_SIZE = 10;
@@ -31,6 +33,9 @@ export default async function MedicoesPage({
     );
   }
 
+  const access = await getPoolAccess(pool.id);
+  const writable = canWrite(access);
+
   // Fetch one extra to know if more pages exist, then slice to limit
   const allFetched = await getMeasurements(pool.id, limit + 1);
   const hasMore = allFetched.length > limit;
@@ -43,16 +48,23 @@ export default async function MedicoesPage({
     <main className="pb-24 max-w-lg mx-auto w-full">
       <Header
         title="Medições"
-        subtitle={<PoolSwitcher pools={pools} activeId={pool.id} />}
-        action={<NewMeasurementButton poolId={pool.id} poolVolume={pool.volume} />}
+        subtitle={<ActivePoolSwitcher pools={pools} activeId={pool.id} />}
+        action={
+          writable ? (
+            <NewMeasurementButton poolId={pool.id} poolVolume={pool.volume} canEditVolume={canManage(access)} />
+          ) : undefined
+        }
       />
 
       <div className="px-4 flex flex-col gap-4">
+        <SharedPoolNotice access={access} />
         {measurements.length === 0 && (
           <div className="glass p-6 text-center">
             <span className="text-3xl">🧪</span>
             <p className="text-sm text-ocean-300 mt-2">Nenhuma medição ainda.</p>
-            <p className="text-xs text-ocean-400 mt-1">Toque em &ldquo;+ Nova&rdquo; para registrar a primeira.</p>
+            {writable && (
+              <p className="text-xs text-ocean-400 mt-1">Toque em &ldquo;+ Nova&rdquo; para registrar a primeira.</p>
+            )}
           </div>
         )}
 
@@ -87,10 +99,12 @@ export default async function MedicoesPage({
                     {m.notes}
                   </span>
                 )}
-                <div className="ml-auto flex items-center gap-1">
-                  <EditMeasurementButton measurement={m} />
-                  <DeleteMeasurementButton measurementId={m.id} />
-                </div>
+                {writable && (
+                  <div className="ml-auto flex items-center gap-1">
+                    <EditMeasurementButton measurement={m} />
+                    <DeleteMeasurementButton measurementId={m.id} />
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {params.map((p) => (

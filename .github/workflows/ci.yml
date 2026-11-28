@@ -31,6 +31,9 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: SQL / RLS tests (PGlite)
+        run: npm run test:sql
+
       - name: Build
         run: npm run build
         env:
