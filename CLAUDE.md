@@ -23,6 +23,7 @@ PWA de controle químico e manutenção de piscinas. Permite registrar mediçõe
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 NEXT_PUBLIC_SITE_URL=http://localhost:3000   # usado no emailRedirectTo do signup
+OPEN_METEO_API_KEY= / OPEN_METEO_FORECAST_URL= / OPEN_METEO_GEOCODING_URL=   # opcionais (plano pago)
 ```
 
 ---
@@ -132,6 +133,7 @@ Aplicadas pelo SQL Editor do Supabase, em ordem (lista completa no README). Dest
 - `016_equipment.sql` — `pool_equipment` (tipo e piscina fixos após criar; grants por coluna), `filter_pressure_logs` (sempre em kgf/cm²), `equipment_maintenance_logs`, `pump_runtime_logs` (1 por dia; total somado na view `pump_runtime_totals`, `security_invoker`); RLS checa posse via piscina e o tipo do equipamento; logs append-only (sem UPDATE, só DELETE)
 - `018_field_service.sql` — empresa + equipe (`create_org_invitation`/`accept_org_invitation`/`org_members`/`set_org_member_role`/`remove_org_member`), `clients`, `properties`, `pools.property_id`, `service_visits` (técnico só altera o seu ou sem técnico), `visit_applications()`, bucket privado `visit-reports` (`<org>/<visita>.pdf`, só equipe); helpers `is_org_staff`/`is_org_admin`
 - `019_erp.sql` — estoque da empresa, lotes/movimentações, `apply_product_usage` por lote (custo calculado no banco, `p_cost` ignorado; grava `pool_id`, `organization_id` e `company_stock`), contratos, custos, orçamentos, `org_visit_costs()`/`org_loose_applications()` (cada aplicação conta uma vez), `audit_log`, bucket `budget-documents` (só admin). UPDATE de `products` por coluna, sem `quantity`: manter igual a `PRODUCT_UPDATABLE_COLUMNS` (testado); sem DELETE
+- `020_intelligence.sql` — cidade em `pools` (`latitude/longitude/location_label`: tudo ou nada, GRANT próprio, fora do `poolSchema`) e `product_consumption()` (SECURITY INVOKER)
 - `017_multitenancy.sql` — organizações (backfill + trigger em `auth.users`), `pools.organization_id`, `pool_shares`, `pool_invitations`, funções de acesso, policies reescritas, RPCs `create_pool_invitation`/`get_pool_invitation`/`accept_pool_invitation`/`pool_members`/`my_pool_access`/`pool_cya_applications`; `apply_product_usage` aceita medição de piscina com `write`
 
 ---
@@ -184,6 +186,7 @@ Cada recomendação traz `effect` (parâmetro corrigido) e `requiresRetest` (dos
 - Toda Server Action valida a entrada com Zod antes de tocar no banco: `parseForm(schema, formData)` / `parse(schema, valor)` de `src/lib/validation/common.ts`
 - Schemas em `src/lib/validation/schemas.ts`; enums espelham os CHECK constraints das migrations
 - Retorno de erro continua `{ error: string }` (primeira mensagem do Zod, em pt-BR)
+- Action que devolve dados **ou** erro: declarar o tipo de retorno (`Promise<{ id: string } | { error: string }>`) e checar com `"error" in result`. Sem isso, o tipo inferido depende da ordem dos arquivos e o CI pode falhar com o `tsc` local passando. Conferir com `npx tsc --noEmit --incremental false` (o cache incremental esconde o erro)
 
 **Tailwind v4:**
 - Cores customizadas definidas em `globals.css` com `@theme { --color-ocean-* }`
@@ -247,6 +250,13 @@ Fase 14 ✅ concluída (requer aplicar a migration `019_erp.sql` junto com o dep
 - Formulários novos: `useModalForm` e `FormParts` em `components/pro/`
 - Decisões e limites: `docs/LEVANTAMENTO_MELHORIAS.md` §12.3
 
-Próxima: Fase 15 — Inteligência (IA explicando o resultado do motor, tendências, previsão de esgotamento, OCR de fita, clima).
+Fase 15 ✅ concluída (requer aplicar a migration `020_intelligence.sql`):
+- Domínio puro em `src/lib/intelligence/` (`trend`, `depletion`, `weather`; limites em `references.ts`, **referência — validar**). Nada aqui muda uma dose
+- **IA adiada para o futuro (decisão do usuário, 2026-11-29):** explicação do resultado e leitura da foto da fita. Não implementar sem pedido; quando entrar, a IA nunca calcula e os números vêm do motor
+- Clima: `src/lib/weather/openMeteo.ts` (API gratuita = uso **não comercial**), `WeatherCard`, cidade em `/piscinas/[id]` (`searchCities`/`setPoolLocation`). Manter os créditos na tela
+- Previsão de estoque: `getConsumption()` + `forecastAll` em `/insights`, `/produtos`, `/produtos/[id]` e `/pro/estoque`. Tendências em `/insights`
+- Decisões e limites: `docs/LEVANTAMENTO_MELHORIAS.md` §12.4
 
-> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/`, `lib/photos*.ts`, `app/(app)/plano/`, `app/(app)/diagnostico/`, `components/{treatment,diagnosis}/`, `lib/treatment/`, `lib/diagnosis/`, `app/(app)/piscinas/[id]/{equipamentos,filtracao,valvula,compartilhar}/`, `app/(app)/convite/[token]/`, `components/{equipment,sharing}/`, `lib/equipment/`, `lib/sharing/`, `supabase/tests/`, `scripts/test-sql.mjs`, `app/(app)/pro/`, `app/api/v1/service-visits/`, `components/pro/`, `lib/fieldService/`, `lib/offline/`, `lib/reports/`, `lib/supabase/proContext.ts`, `lib/erp/`, `app/(app)/produtos/[id]/`, `app/(app)/pro/{estoque,orcamentos,financeiro}/` e `app/api/v1/budgets/`.
+Fases 7–15 concluídas. Próxima: modernização do front-end (`ROADMAP.md`, "Depois da Fase 15").
+
+> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/`, `lib/photos*.ts`, `app/(app)/plano/`, `app/(app)/diagnostico/`, `components/{treatment,diagnosis}/`, `lib/treatment/`, `lib/diagnosis/`, `app/(app)/piscinas/[id]/{equipamentos,filtracao,valvula,compartilhar}/`, `app/(app)/convite/[token]/`, `components/{equipment,sharing}/`, `lib/equipment/`, `lib/sharing/`, `supabase/tests/`, `scripts/test-sql.mjs`, `app/(app)/pro/`, `app/api/v1/service-visits/`, `components/pro/`, `lib/fieldService/`, `lib/offline/`, `lib/reports/`, `lib/supabase/proContext.ts`, `lib/erp/`, `app/(app)/produtos/[id]/`, `app/(app)/pro/{estoque,orcamentos,financeiro}/`, `app/api/v1/budgets/` e `lib/{intelligence,weather}/`.

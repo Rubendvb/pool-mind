@@ -7,7 +7,9 @@ import { ACTIVE_POOL_COOKIE } from "@/lib/supabase/queries/pools";
 import { requirePoolAccess } from "@/lib/supabase/access";
 import { setActivePoolCookie } from "@/lib/supabase/activePool";
 import { idSchema, optionalIdSchema, parse, parseForm } from "@/lib/validation/common";
-import { poolSchema } from "@/lib/validation/schemas";
+import { citySearchSchema, poolLocationSchema, poolSchema } from "@/lib/validation/schemas";
+import { fetchCities } from "@/lib/weather/openMeteo";
+import type { City } from "@/lib/intelligence";
 import { log } from "@/lib/logger";
 
 function revalidatePoolViews() {
@@ -70,6 +72,49 @@ export async function updatePool(poolId: string, formData: FormData) {
   if (error) {
     log({ level: "error", action: "updatePool", userId: user.id, poolId, error: error.message });
     return { error: error.message };
+  }
+  revalidatePoolViews();
+}
+
+/** Cities by name, for the weather alerts (Fase 15). Only the typed text leaves the app. */
+export async function searchCities(name: string): Promise<{ error: string } | { cities: City[] }> {
+  const input = parse(citySearchSchema, name);
+  if (!input.ok) return { error: input.error };
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Não autenticado" };
+
+  const cities = await fetchCities(input.data);
+  return cities ? { cities } : { error: "Não foi possível buscar cidades agora. Tente de novo mais tarde." };
+}
+
+/** Saves (or, with null, removes) the pool's city */
+export async function setPoolLocation(poolId: string, city: City | null): Promise<{ error: string } | undefined> {
+  const id = parse(idSchema, poolId);
+  if (!id.ok) return { error: id.error };
+
+  let values: { latitude: number | null; longitude: number | null; location_label: string | null } = {
+    latitude: null,
+    longitude: null,
+    location_label: null,
+  };
+  if (city !== null) {
+    const input = parse(poolLocationSchema, city);
+    if (!input.ok) return { error: input.error };
+    values = input.data;
+  }
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Não autenticado" };
+  const access = await requirePoolAccess(supabase, id.data, "manage");
+  if (!access.ok) return { error: access.error };
+
+  const { error } = await supabase.from("pools").update(values).eq("id", id.data);
+  if (error) {
+    log({ level: "error", action: "setPoolLocation", userId: user.id, poolId, error: error.message });
+    return { error: "Não foi possível salvar a cidade (a migration 020 foi aplicada?)." };
   }
   revalidatePoolViews();
 }

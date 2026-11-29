@@ -2,10 +2,11 @@ import { Header } from "@/components/layout/Header";
 import { ProductFormButton } from "@/components/products/ProductFormButton";
 import { ProductList, stockAlerts } from "@/components/products/ProductList";
 import { ShoppingListButton } from "@/components/products/ShoppingListButton";
-import { getOpenLots, getProducts } from "@/lib/supabase/queries";
+import { forecastAll } from "@/lib/intelligence";
+import { getConsumption, getOpenLots, getProducts } from "@/lib/supabase/queries";
 
 export default async function ProdutosPage() {
-  const [products, openLots] = await Promise.all([getProducts(), getOpenLots()]);
+  const [products, openLots, consumption] = await Promise.all([getProducts(), getOpenLots(), getConsumption()]);
   const lots = openLots ?? [];
   const alerts = stockAlerts(products, lots);
 
@@ -40,7 +41,12 @@ export default async function ProdutosPage() {
           </div>
         )}
 
-        <ProductList products={products} lots={lots} alerts={alerts} />
+        <ProductList
+          products={products}
+          lots={lots}
+          alerts={alerts}
+          forecasts={forecastAll(products, consumption, new Date())}
+        />
 
         {products.length > 0 && (
           <p className="text-xs text-ocean-400/60 text-center py-2">

@@ -2,6 +2,7 @@
 // Functions use React cache() for per-request deduplication.
 export { getPool, getPools, ACTIVE_POOL_COOKIE } from "./pools";
 export { getMeasurements, getPhotoUrls } from "./measurements";
+export { getConsumption } from "./intelligence";
 export {
   getApplications,
   getCompanyProducts,

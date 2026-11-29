@@ -5,7 +5,8 @@ import { LotActions, StockEntryButton, StopTrackingButton } from "@/components/p
 import { expiryStatus, formatDay, isLowStock, lowStockThreshold, sortLotsForUse, stockValue, type ExpiryStatus } from "@/lib/erp";
 import { isOrgAdmin } from "@/lib/fieldService";
 import { formatCurrency } from "@/lib/finance";
-import { getMyOrganizations, getProduct, getProductLots, getStockMovements, getTeam } from "@/lib/supabase/queries";
+import { depletionText, forecastAll } from "@/lib/intelligence";
+import { getConsumption, getMyOrganizations, getProduct, getProductLots, getStockMovements, getTeam } from "@/lib/supabase/queries";
 import { formatDateTimeBR, getTodayBrazil } from "@/lib/utils/date";
 import { idSchema } from "@/lib/validation/common";
 
@@ -25,10 +26,11 @@ export default async function EstoqueProdutoPage({ params }: { params: Promise<{
   if (!product) notFound();
 
   const orgId = product.organization_id ?? null;
-  const [orgs, lots, movements, team] = await Promise.all([
+  const [orgs, lots, movements, consumption, team] = await Promise.all([
     getMyOrganizations(),
     getProductLots(id),
     getStockMovements(id),
+    getConsumption(),
     orgId ? getTeam(orgId) : Promise.resolve([]),
   ]);
   const org = orgs.find((o) => o.id === orgId);
@@ -39,6 +41,7 @@ export default async function EstoqueProdutoPage({ params }: { params: Promise<{
   const value = open.length ? stockValue(product, open) : null;
   const tracked = product.quantity !== null;
   const low = isLowStock(product);
+  const forecast = forecastAll([product], consumption, new Date()).get(product.id);
   const lotName = (lotId: string) => (lots ?? []).find((l) => l.id === lotId)?.lot_code ?? null;
   const person = (userId: string | null) => team.find((m) => m.user_id === userId)?.email ?? null;
 
@@ -71,6 +74,13 @@ export default async function EstoqueProdutoPage({ params }: { params: Promise<{
                 {low ? "Estoque baixo · mínimo" : "Mínimo"}: {qty(lowStockThreshold(product))} {product.unit}
                 {product.min_quantity == null && " (padrão)"}
               </p>
+              {forecast && (
+                <p className="text-xs text-ocean-300">
+                  <span aria-hidden>⏱ </span>{depletionText(forecast)}: uso médio de {qty(forecast.perWeek)} {forecast.unit} por
+                  semana nos últimos {forecast.observedDays} dias. É uma estimativa: não prevê mudanças no uso e conta como
+                  “sem uso” os dias em que faltou estoque.
+                </p>
+              )}
               {open.length > 0 && (
                 <p className="text-xs text-ocean-300">
                   {value !== null ? `Valor: ${formatCurrency(value)}` : "Valor: falta o custo de algum lote ou o preço do produto"}

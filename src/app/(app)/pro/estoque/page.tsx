@@ -3,13 +3,18 @@ import { ProHeader } from "@/components/pro/ProHeader";
 import { ProductFormButton } from "@/components/products/ProductFormButton";
 import { ProductList, stockAlerts } from "@/components/products/ProductList";
 import { ShoppingListButton } from "@/components/products/ShoppingListButton";
-import { getCompanyProducts, getOpenLots } from "@/lib/supabase/queries";
+import { forecastAll } from "@/lib/intelligence";
+import { getCompanyProducts, getConsumption, getOpenLots } from "@/lib/supabase/queries";
 import { getProContext } from "@/lib/supabase/proContext";
 
 export default async function EstoqueEmpresaPage() {
   const ctx = await getProContext();
   if (!ctx) redirect("/pro");
-  const [products, openLots] = await Promise.all([getCompanyProducts(ctx.org.id), getOpenLots()]);
+  const [products, openLots, consumption] = await Promise.all([
+    getCompanyProducts(ctx.org.id),
+    getOpenLots(),
+    getConsumption(),
+  ]);
   const lots = openLots ?? [];
   const alerts = stockAlerts(products, lots);
 
@@ -41,7 +46,13 @@ export default async function EstoqueEmpresaPage() {
             <div className="self-end">
               <ShoppingListButton lowStock={alerts.lowStock} expiringSoon={alerts.expiringSoon} />
             </div>
-            <ProductList products={products} lots={lots} alerts={alerts} canManage={ctx.isAdmin} />
+            <ProductList
+              products={products}
+              lots={lots}
+              alerts={alerts}
+              forecasts={forecastAll(products, consumption, new Date())}
+              canManage={ctx.isAdmin}
+            />
             <p className="text-xs text-ocean-400 text-center py-2">
               Nas piscinas da empresa, as doses e o plano de tratamento usam só estes produtos (os ativos).
             </p>

@@ -200,6 +200,10 @@ export interface Database {
           installed_at: string | null;
           /** Migration 018: property (CRM) of the pool's organization */
           property_id: string | null;
+          /** Migration 020: city, for the weather alerts (all or nothing) */
+          latitude: number | null;
+          longitude: number | null;
+          location_label: string | null;
           created_at: string;
         };
         Insert: {
@@ -220,6 +224,9 @@ export interface Database {
           surface_area_m2?: number | null;
           installed_at?: string | null;
           property_id?: string | null;
+          latitude?: number | null;
+          longitude?: number | null;
+          location_label?: string | null;
           created_at?: string;
         };
         Update: {
@@ -236,6 +243,9 @@ export interface Database {
           surface_area_m2?: number | null;
           installed_at?: string | null;
           property_id?: string | null;
+          latitude?: number | null;
+          longitude?: number | null;
+          location_label?: string | null;
         };
         Relationships: [];
       };
@@ -998,6 +1008,11 @@ export interface Database {
         Returns: { client_id: string | null; material_cost: number; material_count: number; material_unpriced: number }[];
       };
       remove_org_member: { Args: { p_org_id: string; p_user_id: string }; Returns: undefined };
+      // Migration 020
+      product_consumption: {
+        Args: { p_days?: number };
+        Returns: { product_id: string; unit: string; consumed: number; use_days: number; tracked_since: string }[];
+      };
     };
     Enums: Record<never, never>;
     CompositeTypes: Record<never, never>;

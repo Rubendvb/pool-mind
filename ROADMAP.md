@@ -159,7 +159,7 @@ _Detalhamento completo, bugs, modelo de dados, motor químico v2 e critérios de
 | 12 — Multi-tenant ✅ | Organização pessoal, papéis (estrutura), compartilhamento de piscina por convite com permissão de leitura/edição, RLS reescrita e testada (migration 017) | 9 | Alta |
 | 13 — B2B campo ✅ | Empresa e equipe por convite, clientes e imóveis, agenda, atendimento em campo offline, relatório PDF + WhatsApp (migration 018) | 12 | Alta |
 | 14 — ERP ✅ | Estoque da empresa com lotes e movimentações, contratos, custo da visita, orçamentos com PDF, rentabilidade por mês/cliente/equipe, auditoria (migration 019) | 13 | Alta |
-| 15 — Inteligência | IA explicando o motor (nunca calculando), tendências, OCR, clima | 10 | Média |
+| 15 — Inteligência ✅ | Tendências, previsão de estoque e clima (migration 020). IA (explicação do motor e leitura da foto da fita) adiada para o futuro | 10 | Média |
 
 ---
 
@@ -187,13 +187,13 @@ _Tornar o app preditivo e contextual._
 
 #### Análise de dados
 
-- [ ] **Linha de tendência no gráfico** — regressão linear simples indicando se parâmetro está subindo ou descendo
-- [ ] **Previsão de esgotamento** — "Com base no consumo médio, seu cloro acaba em ~X dias"
+- [x] **Linha de tendência no gráfico** (Fase 15) — regressão linear simples indicando se parâmetro está subindo ou descendo
+- [x] **Previsão de esgotamento** (Fase 15) — "Com base no consumo médio, seu cloro acaba em ~X dias"
 - [ ] **Índice de Saturação de Langelier (ISL)** — cálculo avançado de equilíbrio (pH + alcalinidade + dureza + temperatura + TDS); ISL ideal: −0.3 a +0.3
 
 #### Contexto externo
 
-- [ ] **Integração climática** — Open-Meteo API (gratuita) para alertar quando temperatura alta vai acelerar consumo de cloro
+- [x] **Integração climática** (Fase 15) — Open-Meteo API (gratuita) para alertar quando temperatura alta vai acelerar consumo de cloro
 
 #### Múltiplas piscinas
 

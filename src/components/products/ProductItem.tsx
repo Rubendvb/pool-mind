@@ -5,6 +5,7 @@ import { DeleteProductButton } from "./DeleteProductButton";
 import { ToggleProductButton } from "./ToggleProductButton";
 import { calcStockValue, formatCurrency } from "@/lib/finance";
 import { formatDay, isLowStock, stockValue, type StockLot } from "@/lib/erp";
+import { DEPLETION_SOON_DAYS, depletionText, type Depletion } from "@/lib/intelligence";
 import { getCatalogItem } from "@/lib/chemistry/catalog";
 
 const CATEGORY_LABELS: Record<ProductCategory, string> = {
@@ -54,11 +55,13 @@ interface Props {
   /** Lots with stock of this product (empty when the stock isn't tracked) */
   lots: StockLot[];
   expiry: { expired: boolean; soon: boolean };
+  /** Stock forecast by average use (Fase 15); absent = not enough history */
+  forecast?: Depletion;
   /** false for technicians looking at the company's stock */
   canManage?: boolean;
 }
 
-export function ProductItem({ product, lots, expiry, canManage = true }: Props) {
+export function ProductItem({ product, lots, expiry, forecast, canManage = true }: Props) {
   const status: ItemStatus = !product.is_active
     ? "inactive"
     : expiry.expired
@@ -111,6 +114,13 @@ export function ProductItem({ product, lots, expiry, canManage = true }: Props) 
 
         {product.quantity === null && product.expiration_date && (
           <p className="text-xs text-ocean-400 mt-0.5">Validade: {formatDay(product.expiration_date)}</p>
+        )}
+        {forecast && (
+          <p
+            className={`text-xs mt-0.5 ${forecast.days !== null && forecast.days <= DEPLETION_SOON_DAYS ? "text-status-warning" : "text-ocean-300"}`}
+          >
+            <span aria-hidden>⏱ </span>{depletionText(forecast)} pelo uso médio
+          </p>
         )}
         {value !== null && (
           <p className="text-xs text-ocean-300/80 mt-0.5">Valor em estoque: {formatCurrency(value)}</p>

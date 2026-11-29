@@ -113,7 +113,7 @@ export function BudgetForm({
           unit_price: l.price,
         })),
       });
-      if (result.error) {
+      if ("error" in result) {
         setError(result.error);
         setPending(false);
         return;

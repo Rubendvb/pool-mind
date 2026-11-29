@@ -3,6 +3,7 @@ import { Header } from "@/components/layout/Header";
 import { CreatePoolForm } from "@/components/dashboard/CreatePoolForm";
 import { ChemicalSection } from "@/components/dashboard/ChemicalSection";
 import { TasksPreview } from "@/components/dashboard/TasksPreview";
+import { WeatherCard } from "@/components/dashboard/WeatherCard";
 import { VolumeEditor } from "@/components/dashboard/VolumeEditor";
 import { NewMeasurementButton } from "@/components/measurements/NewMeasurementButton";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -51,6 +52,11 @@ export default async function DashboardPage() {
         <Suspense fallback={<><Skeleton className="h-20" /><div className="grid grid-cols-2 gap-3"><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div><Skeleton className="h-24" /></>}>
           <ChemicalSection poolId={pool.id} poolVolume={pool.volume} poolName={pool.name} poolType={pool.type} organizationId={pool.organization_id ?? null} canWrite={writable} />
         </Suspense>
+        {pool.latitude != null && pool.longitude != null && (
+          <Suspense fallback={<Skeleton className="h-28" />}>
+            <WeatherCard latitude={pool.latitude} longitude={pool.longitude} label={pool.location_label ?? "sua região"} />
+          </Suspense>
+        )}
         <Suspense fallback={<Skeleton className="h-36" />}>
           <TasksPreview />
         </Suspense>

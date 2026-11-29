@@ -25,7 +25,11 @@ function dbError(action: string, userId: string, error: { code?: string; message
 }
 
 /** Creates (budgetId null) or rewrites a draft. The client is fixed after creation */
-export async function saveBudget(budgetId: string | null, clientId: string, input: unknown) {
+export async function saveBudget(
+  budgetId: string | null,
+  clientId: string,
+  input: unknown
+): Promise<{ id: string } | { error: string }> {
   const id = parse(optionalIdSchema, budgetId);
   if (!id.ok) return { error: id.error };
   const client = parse(idSchema, clientId);

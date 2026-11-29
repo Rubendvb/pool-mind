@@ -89,6 +89,7 @@ supabase/migrations/016_equipment.sql
 supabase/migrations/017_multitenancy.sql
 supabase/migrations/018_field_service.sql
 supabase/migrations/019_erp.sql
+supabase/migrations/020_intelligence.sql
 ```
 
 A migration 013 também cria o bucket privado `measurement-photos` no Supabase Storage, com regras que só deixam cada usuário acessar a própria pasta.
@@ -98,6 +99,9 @@ A migration 016 cria os equipamentos da piscina (`pool_equipment`) e os registro
 A migration 017 cria organizações (cada usuário ganha uma organização pessoal, inclusive os já existentes), compartilhamento de piscina (`pool_shares`) e convites por link (`pool_invitations`), e reescreve as regras de acesso (RLS) de piscinas, medições, planos, equipamentos e fotos. Ela também cria um gatilho em `auth.users` para criar a organização pessoal no cadastro.
 A migration 018 cria a área profissional (empresa, equipe por convite, clientes, imóveis, atendimentos) e o bucket privado `visit-reports` para os relatórios em PDF.
 A migration 019 cria o estoque da empresa, os lotes e as movimentações (o estoque atual vira um lote "Estoque inicial"), contratos, custos por atendimento, orçamentos, auditoria e o bucket privado `budget-documents`. Aplique a 019 **junto com a publicação do código da Fase 14**: depois dela, a versão anterior do app não consegue mais salvar a edição de produtos.
+A migration 020 cria a cidade da piscina (alertas do clima) e `product_consumption()` (previsão de estoque). Sem ela, o app continua funcionando, mas sem previsão de estoque e sem salvar a cidade.
+
+As variáveis opcionais de clima (`OPEN_METEO_*`) estão explicadas no `.env.example`. A API gratuita da Open-Meteo é só para uso não comercial.
 
 Em seguida, vá em **Authentication → URL Configuration** e adicione às Redirect URLs:
 

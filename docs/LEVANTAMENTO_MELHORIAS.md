@@ -429,6 +429,7 @@ Aviso legal fixo (dashboard, resultado, plano e PDF): *"As recomendações são 
 | `017_multitenancy` ✅ | `organizations`, `memberships`, `pool_shares`, `pool_invitations`; `organization_id` **só em `pools`** (produtos, regras, tarefas e push continuam por usuário: o estoque é de quem aplica); funções `pool_access`/`can_*_pool`; policies de piscinas, medições, planos, equipamentos, logs e fotos reescritas; `apply_product_usage` aceita medição de piscina compartilhada com edição |
 | `018_field_service` ✅ | Empresa (`create_business_organization`), `org_invitations` + funções de equipe, `clients`, `properties`, `pools.property_id`, `service_visits`, `visit_applications()`, bucket `visit-reports`. Fotos da visita usam a foto da medição |
 | `019_erp` ✅ | `products.organization_id` (estoque da empresa) e `min_quantity`; `inventory_lots`, `inventory_movements` e funções de estoque; `apply_product_usage` com lotes, custo no banco e empresa/piscina gravadas na aplicação; `service_contracts`, `org_cost_settings`, `visit_financials`, `budgets`, `budget_items`, `org_visit_costs()`, `org_loose_applications()`, `audit_log`, bucket `budget-documents`. `notifications` adiada (§12.3) |
+| `020_intelligence` ✅ | `pools.latitude/longitude/location_label` (cidade), `product_consumption()` |
 
 ### 7.3 Diagrama ER (alvo)
 
@@ -686,7 +687,7 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 | **12 — Multi-tenant + compartilhamento** ✅ | Migration 017; papéis (estrutura); convites; compartilhamento familiar; testes de RLS (SQL puro + PGlite, no lugar de pgTAP) | 9 | Alta | Reescrita de policies; regressão de acesso |
 | **13 — B2B campo** ✅ | Migration 018; empresa e equipe; CRM (clientes, imóveis); agenda; atendimento offline; PDF + WhatsApp | 12 | Alta | Offline/sincronização |
 | **14 — ERP** ✅ | Migration 019; estoque da empresa com lotes e movimentações; contratos; custo da visita; orçamentos com PDF; rentabilidade por mês, cliente e equipe; auditoria | 13 | Alta | — |
-| **15 — Inteligência** | IA explicando o resultado do motor (nunca calculando), tendências, previsão de esgotamento, OCR de fita, clima | 10 | Média | Alucinação: sempre mostrar os números do motor, não os da IA |
+| **15 — Inteligência** ✅ | Migration 020; tendências, previsão de esgotamento e clima. **IA adiada para o futuro** (explicar o resultado do motor, nunca calculando, e OCR de fita) | 10 | Média | Alucinação: sempre mostrar os números do motor, não os da IA |
 
 **Quick wins** (encaixam na fase 7):
 - troca de senha em `/configuracoes`;
@@ -740,6 +741,17 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 - **Orçamentos:** gravados só por `save_budget` (cabeçalho e itens juntos, total calculado no banco) e `set_budget_status`. Fora do rascunho ficam travados (reabra para editar); vencido não pode ser enviado nem aprovado. O PDF só existe fora do rascunho, e gerar de novo sobrescreve o arquivo: links de 7 dias já enviados passam a mostrar a versão nova. Não é nota fiscal. Aprovação pelo cliente no app: pendente.
 - **Auditoria:** `audit_log` (append-only, por trigger) de orçamentos, contratos, custos e equipe, sem os campos de observação; só empresas. Alterações de itens aparecem só pelo total. O CRM fica de fora para não copiar dados pessoais de clientes.
 - **Pendências:** notificações no app (`notifications`; hoje só há alertas na tela), perdas e descartes no resultado, custo da hora por pessoa, despesas gerais, impostos e pagamentos, transferência de produtos entre pessoal e empresa ou entre técnicos (um estoque por empresa, sem separação por veículo), recorrência de visitas e rotas (já pendentes da Fase 13).
+
+### 12.4 Fase 15 — decisões e limites
+
+- **Nada desta fase muda uma dose.** Tendência, previsão e clima são só informação. Os limites ficam em `src/lib/intelligence/references.ts` (`INTELLIGENCE_REFS_VERSION`) e são **referência — validar** (o UV 8 segue a escala "muito alto" da OMS).
+- **IA adiada (decisão de 2026-11-29):** a explicação do resultado e a leitura da foto da fita ficam para o futuro. Não há código, rota, tabela nem variável de IA no projeto. Regra mantida para quando entrar: a IA nunca calcula dose, e a tela sempre mostra os números do motor.
+- **Privacidade (LGPD):** a busca envia à Open-Meteo só o texto digitado, e a previsão, só a coordenada aproximada. Falta incluir a Open-Meteo na política de privacidade (pendente, §11).
+- **Tendência:** regressão linear pelo **tempo** das medições dos últimos 30 dias (até 100). Exige 4 medições em pelo menos 7 dias. Pouca variação = estável; muita oscilação ou linha que não explica a variação = "oscilando", sem linha. A linha nunca passa da última medição. Só pH, cloro livre e alcalinidade, os dos gráficos. A tendência usa a faixa do motor (ajustada pelo CYA da última medição); as linhas "Ideal" do gráfico continuam fixas.
+- **Previsão de estoque:** uso médio (só aplicações, na unidade atual) dividido pelo período com estoque controlado, até 90 dias. Exige 14 dias de controle e 3 dias diferentes de uso; sem isso, não há previsão. Contagens e descartes não são uso. Acima de 180 dias mostra só "mais de 180 dias". Limites: considera uso constante (sem estação nem visitas agendadas), dias sem estoque contam como sem uso (a previsão fica longa demais) e o estoque já vencido entra na quantidade. Se o controle foi parado com o estoque já zerado, não há registro da parada, e o intervalo conta como sem uso.
+- **Clima:** cidade por piscina, opcional, só quem administra altera (todos os membros veem). A coordenada é arredondada para 2 casas (~1 km), e a previsão de 3 dias fica em cache por 1 hora. Alertas de calor/UV (medir mais o cloro) e chuva forte (medir depois). Se a Open-Meteo falhar, o card não aparece. Crédito à Open-Meteo (CC BY 4.0) e ao GeoNames na tela. Horário de Brasília em todas as cidades. A piscina da empresa não herda o endereço do imóvel.
+- **Licença da Open-Meteo:** a API gratuita é **só para uso não comercial** e tem limite por IP. Antes de usar em empresas ou cobrar pelo app, contrate um plano e defina `OPEN_METEO_API_KEY`, `OPEN_METEO_FORECAST_URL` e `OPEN_METEO_GEOCODING_URL` (o endereço pago da busca de cidades não está nas páginas consultadas: confirme com eles). A chave só vai para endereços definidos por variável.
+- **Pendências:** IA (explicação e leitura da foto da fita), índice de Langelier, notificação push dos alertas, política de privacidade.
 
 ## 13. Critérios de aceite do próximo MVP (fases 7–9)
 

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Header } from "@/components/layout/Header";
+import { PoolLocationForm } from "@/components/pools/PoolLocationForm";
 import { PoolForm } from "@/components/pools/PoolForm";
 import { DeletePoolButton } from "@/components/pools/DeletePoolButton";
 import { getEquipment, getEquipmentLogs, getPoolAccess, getPools, getPoolVisits } from "@/lib/supabase/queries";
@@ -103,6 +104,7 @@ export default async function PiscinaDetalhesPage({ params }: { params: Promise<
             <div className="glass-strong p-5">
               <PoolForm pool={pool} />
             </div>
+            <PoolLocationForm poolId={pool.id} current={pool.location_label ?? null} />
             <DeletePoolButton poolId={pool.id} poolName={pool.name} />
           </>
         ) : (

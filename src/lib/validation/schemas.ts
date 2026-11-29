@@ -21,6 +21,7 @@ import {
   TREATMENT_KINDS,
   toKgf,
 } from "@/lib/equipment";
+import { roundCoordinate } from "@/lib/intelligence/weather";
 import { getTodayBrazil } from "@/lib/utils/date";
 import { isInviteToken, SHARE_PERMISSIONS } from "@/lib/sharing";
 import { BUDGET_STATUSES, MAX_BUDGET_ITEMS, budgetSubtotal } from "@/lib/erp";
@@ -77,7 +78,8 @@ const poolFields = z.object({
 });
 
 /**
- * Columns clients may UPDATE on pools (column-level GRANT in migration 017).
+ * Columns clients may UPDATE on pools through the pool form (column-level GRANT in
+ * migration 017; the city has its own grant and schema, see poolLocationSchema).
  * poolSchema's output must stay within this list, or every pool edit fails
  * with "permission denied" (guarded by a test).
  */
@@ -175,6 +177,27 @@ export const newMeasurementSchema = measurementSchema.extend({
   // Storage path of an already-uploaded photo; ownership is checked in the action
   image_path: optionalText("Foto", 200),
 });
+
+/** City search (Fase 15) */
+export const citySearchSchema = requiredText("Cidade", 80).refine((v) => v.length >= 2, {
+  error: "Digite pelo menos 2 letras da cidade",
+});
+
+/**
+ * City of the pool, for the weather alerts. Its own update (migration 020), so
+ * saving the pool form never touches it. Rounded again here to ~1 km.
+ */
+export const poolLocationSchema = z
+  .object({
+    latitude: requiredNumber("Latitude", { min: -90, max: 90 }),
+    longitude: requiredNumber("Longitude", { min: -180, max: 180 }),
+    label: requiredText("Cidade", 120),
+  })
+  .transform((v) => ({
+    latitude: roundCoordinate(v.latitude),
+    longitude: roundCoordinate(v.longitude),
+    location_label: v.label,
+  }));
 
 // ─── Products ─────────────────────────────────────────────────────────────
 

@@ -1,4 +1,5 @@
 import { expiryAlerts, isLowStock, type StockLot } from "@/lib/erp";
+import type { Depletion } from "@/lib/intelligence";
 import { getTodayBrazil } from "@/lib/utils/date";
 import type { Product } from "@/types";
 import { ProductItem } from "./ProductItem";
@@ -22,11 +23,13 @@ export function ProductList({
   products,
   lots,
   alerts,
+  forecasts,
   canManage = true,
 }: {
   products: Product[];
   lots: StockLot[];
   alerts: ReturnType<typeof stockAlerts>;
+  forecasts: Map<string, Depletion>;
   canManage?: boolean;
 }) {
   const { lowStock, expiringSoon, expired, expiry } = alerts;
@@ -58,6 +61,7 @@ export function ProductList({
           product={product}
           lots={lots.filter((l) => l.product_id === product.id)}
           expiry={{ expired: expiry.expired.has(product.id), soon: expiry.soon.has(product.id) }}
+          forecast={forecasts.get(product.id)}
           canManage={canManage}
         />
       ))}
