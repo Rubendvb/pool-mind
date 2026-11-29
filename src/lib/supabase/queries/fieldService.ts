@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { createClient } from "../server";
+import { getCurrentUser } from "../user";
 import { isInviteToken } from "@/lib/sharing";
 import type { OrgRole, TeamInviteRole, VisitStatus } from "@/lib/fieldService";
 
@@ -19,26 +20,19 @@ export interface MyOrganization {
 
 /** Organizations the user belongs to, with their role (personal first) */
 export const getMyOrganizations = cache(async (): Promise<MyOrganization[]> => {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) return [];
-  const { data: memberships, error } = await supabase
+  const supabase = await createClient();
+  // One round trip, starting from the user's own rows (memberships_user_idx):
+  // an unfiltered select on organizations would run its RLS on every company
+  const { data, error } = await supabase
     .from("memberships")
-    .select("organization_id, role")
+    .select("role, organizations!inner(id, name, kind, created_at)")
     .eq("user_id", user.id);
-  if (error || !memberships?.length) return [];
-  const { data: orgs } = await supabase
-    .from("organizations")
-    .select("id, name, kind, created_at")
-    .in("id", memberships.map((m) => m.organization_id))
-    .order("created_at", { ascending: true });
-  return (orgs ?? [])
-    .map((o) => ({
-      id: o.id,
-      name: o.name,
-      kind: o.kind,
-      role: memberships.find((m) => m.organization_id === o.id)!.role,
-    }))
+  if (error) return [];
+  return (data ?? [])
+    .sort((a, b) => a.organizations.created_at.localeCompare(b.organizations.created_at))
+    .map(({ role, organizations: o }) => ({ id: o.id, name: o.name, kind: o.kind, role }))
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "personal" ? -1 : 1));
 });
 

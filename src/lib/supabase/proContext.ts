@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { createClient } from "./server";
+import { getCurrentUser } from "./user";
 import {
   getActiveOrg,
   getBusinessOrgs,
@@ -21,8 +21,7 @@ export interface ProContext {
 
 /** Active company + the current user, for /pro pages (null = no company yet) */
 export const getProContext = cache(async (): Promise<ProContext | null> => {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) return null;
   const [org, orgs] = await Promise.all([getActiveOrg(), getBusinessOrgs()]);
   if (!org) return null;

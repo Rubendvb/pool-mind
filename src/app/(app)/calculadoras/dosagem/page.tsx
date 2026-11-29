@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { DosageSandbox } from "@/components/calculators/DosageSandbox";
-import { getPool, getProductsForPool } from "@/lib/supabase/queries";
+import { getPool, getProductsForPool, getVisibleProducts } from "@/lib/supabase/queries";
 
 export default async function DosagemSandboxPage() {
-  const pool = await getPool();
+  // The products don't depend on the pool: loaded here, reused by getProductsForPool
+  const [pool] = await Promise.all([getPool(), getVisibleProducts()]);
   const products = await getProductsForPool(pool?.organization_id ?? null);
 
   return (

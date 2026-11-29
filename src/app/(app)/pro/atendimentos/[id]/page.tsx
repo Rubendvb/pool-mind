@@ -7,6 +7,7 @@ import { VisitRunner } from "@/components/pro/VisitRunner";
 import { VisitStatusBadge } from "@/components/pro/VisitStatusBadge";
 import { dayKey, formatDayLabel, formatTimeBR, isOverdue, isOrgAdmin, isStaff, ROLE_LABEL } from "@/lib/fieldService";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 import { getMyOrganizations, getVisit, getVisitApplications } from "@/lib/supabase/queries";
 import { getLabeledPools, getTechOptions } from "@/lib/supabase/proContext";
 import { getTodayBrazil } from "@/lib/utils/date";
@@ -19,8 +20,7 @@ export default async function AtendimentoPage({ params }: { params: Promise<{ id
   if (!visit) notFound();
 
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  const orgs = await getMyOrganizations();
+  const [user, orgs] = await Promise.all([getCurrentUser(), getMyOrganizations()]);
   const membership = orgs.find((o) => o.id === visit.organization_id);
   const role = membership?.role ?? null;
   const staff = isStaff(role);

@@ -9,7 +9,7 @@ import { safeNextPath } from '@/lib/sharing'
 const PUBLIC_ROUTES = ['/login', '/auth/callback', '/api/push/notify']
 
 export async function middleware(request: NextRequest) {
-  const response = NextResponse.next({ request })
+  let response = NextResponse.next({ request })
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -17,19 +17,39 @@ export async function middleware(request: NextRequest) {
     {
       cookies: {
         getAll: () => request.cookies.getAll(),
-        setAll: (cookiesToSet) => {
+        setAll: (cookiesToSet, headers) => {
+          // Refreshed tokens also go to this request: otherwise the Server
+          // Components would read the expired one and refresh it again
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+          response = NextResponse.next({ request })
           cookiesToSet.forEach(({ name, value, options }) => {
             response.cookies.set(name, value, options)
           })
+          // No-store headers: a response with session cookies must not be cached
+          Object.entries(headers ?? {}).forEach(([name, value]) => response.headers.set(name, value))
         },
       },
     },
   )
 
-  let user = null
+  // A redirect must carry the refreshed cookies too
+  const redirect = (url: URL) => {
+    const res = NextResponse.redirect(url)
+    response.cookies.getAll().forEach((cookie) => res.cookies.set(cookie))
+    for (const name of ['cache-control', 'expires', 'pragma']) {
+      const value = response.headers.get(name)
+      if (value) res.headers.set(name, value)
+    }
+    return res
+  }
+
+  // This runs on every navigation and prefetch. getClaims() checks the token's
+  // signature without a network call when the project uses asymmetric JWT
+  // signing keys (otherwise it asks the Auth server, like getUser()).
+  let signedIn = false
   try {
-    const { data } = await supabase.auth.getUser()
-    user = data.user
+    const { data } = await supabase.auth.getClaims()
+    signedIn = !!data?.claims.sub
   } catch {
     // If auth check fails, treat as unauthenticated
   }
@@ -38,17 +58,17 @@ export async function middleware(request: NextRequest) {
     request.nextUrl.pathname.startsWith(r),
   )
 
-  if (!user && !isPublic) {
+  if (!signedIn && !isPublic) {
     // Keep where the user was going (e.g. an invitation link) across the login
     const login = new URL('/login', request.url)
     const target = request.nextUrl.pathname + request.nextUrl.search
     if (target !== '/') login.searchParams.set('next', target)
-    return NextResponse.redirect(login)
+    return redirect(login)
   }
 
-  if (user && request.nextUrl.pathname === '/login') {
+  if (signedIn && request.nextUrl.pathname === '/login') {
     const next = safeNextPath(request.nextUrl.searchParams.get('next'))
-    return NextResponse.redirect(new URL(next, request.url))
+    return redirect(new URL(next, request.url))
   }
 
   return response

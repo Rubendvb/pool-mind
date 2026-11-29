@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { TaskItem } from "@/components/tasks/TaskItem";
 import { getTasks } from "@/lib/supabase/queries";
 
@@ -15,9 +16,9 @@ export async function TasksPreview() {
         <h2 className="text-xs font-semibold text-ocean-400 uppercase tracking-wider">
           Próximas Tarefas
         </h2>
-        <a href="/tarefas" className="text-xs text-ocean-600 hover:text-ocean-500">
+        <Link href="/tarefas" className="text-xs text-ocean-600 hover:text-ocean-500">
           Ver todas →
-        </a>
+        </Link>
       </div>
       <div className="glass px-4">
         {urgent.map((t) => (

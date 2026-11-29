@@ -181,6 +181,8 @@ Cada recomendação traz `effect` (parâmetro corrigido) e `requiresRetest` (dos
 - UI: `getPoolAccess(poolId)` / `getPoolAccessMap()` + `canWrite`/`canManage` de `@/lib/sharing` para esconder ações; `<SharedPoolNotice>` nas páginas da piscina
 - Funções de leitura usam `cache()` do React para deduplicação por request
 - Mutações (insert/update) chamam `revalidatePath()` para invalidar o cache
+- Desempenho: usuário em leituras via `getCurrentUser()` (`src/lib/supabase/user.ts`, `getClaims()`: local com chaves JWT assimétricas); Server Actions e route handlers continuam com `getUser()`. Consultas independentes sempre no mesmo `Promise.all` (dependente da piscina: `getPool().then(...)`; páginas com `ActivePoolSwitcher` já carregam `getPoolAccessMap()` e `getMyOrganizations()` nele). Exceção: em `/plano`, `getCarryOverSteps` roda **depois** de `getActivePlan` (intervalo ácido ↔ cloro)
+- `staleTimes.dynamic = 30` (`next.config.ts`): abas vistas há menos de 30 s vêm da memória do navegador. Toda mutação precisa de `revalidatePath()` ou, via `fetch`, de `router.refresh()`
 
 **Validação:**
 - Toda Server Action valida a entrada com Zod antes de tocar no banco: `parseForm(schema, formData)` / `parse(schema, valor)` de `src/lib/validation/common.ts`

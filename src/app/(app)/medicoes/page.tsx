@@ -1,11 +1,14 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { Header } from "@/components/layout/Header";
+import { MeasurementPhoto } from "@/components/measurements/MeasurementPhoto";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { ParameterCard } from "@/components/ui/ParameterCard";
 import { StatusDot } from "@/components/ui/StatusBadge";
 import { NewMeasurementButton } from "@/components/measurements/NewMeasurementButton";
 import { DeleteMeasurementButton } from "@/components/measurements/DeleteMeasurementButton";
 import { EditMeasurementButton } from "@/components/measurements/EditMeasurementButton";
-import { getPool, getPoolAccess, getPools, getMeasurements, getPhotoUrls } from "@/lib/supabase/queries";
+import { getMyOrganizations, getPool, getPoolAccess, getPoolAccessMap, getPools, getMeasurements, getPhotoUrls } from "@/lib/supabase/queries";
 import { canManage, canWrite } from "@/lib/sharing";
 import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
 import { ActivePoolSwitcher } from "@/components/pools/ActivePoolSwitcher";
@@ -22,7 +25,15 @@ export default async function MedicoesPage({
   const { limit: limitParam } = await searchParams;
   const limit = Math.min(Math.max(Number(limitParam) || PAGE_SIZE, PAGE_SIZE), MAX_LIMIT);
 
-  const [pool, pools] = await Promise.all([getPool(), getPools()]);
+  // Fetch one extra to know if more pages exist, then slice to limit
+  const [pool, pools, allFetched] = await Promise.all([
+    getPool(),
+    getPools(),
+    getPool().then((p) => (p ? getMeasurements(p.id, limit + 1) : [])),
+    // Reused by getPoolAccess below and by ActivePoolSwitcher
+    getPoolAccessMap(),
+    getMyOrganizations(),
+  ]);
 
   if (!pool) {
     return (
@@ -36,11 +47,10 @@ export default async function MedicoesPage({
   const access = await getPoolAccess(pool.id);
   const writable = canWrite(access);
 
-  // Fetch one extra to know if more pages exist, then slice to limit
-  const allFetched = await getMeasurements(pool.id, limit + 1);
   const hasMore = allFetched.length > limit;
   const measurements = hasMore ? allFetched.slice(0, limit) : allFetched;
-  const photoUrls = await getPhotoUrls(
+  // Not awaited: signing the links must not hold the page, each photo streams in
+  const photoUrls = getPhotoUrls(
     measurements.map((m) => m.image_url).filter((p): p is string => !!p)
   );
 
@@ -111,22 +121,10 @@ export default async function MedicoesPage({
                   <ParameterCard key={p.key} param={p} />
                 ))}
               </div>
-              {m.image_url && photoUrls[m.image_url] && (
-                <a
-                  href={photoUrls[m.image_url]}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="glass p-2 flex items-center gap-3 rounded-xl hover:bg-white/5 transition-colors"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL from private storage */}
-                  <img
-                    src={photoUrls[m.image_url]}
-                    alt={`Foto da medição de ${date}`}
-                    loading="lazy"
-                    className="w-14 h-14 object-cover rounded-lg"
-                  />
-                  <span className="text-xs text-ocean-300">📷 Ver foto da medição</span>
-                </a>
+              {m.image_url && (
+                <Suspense fallback={<Skeleton className="h-[4.5rem]" />}>
+                  <MeasurementPhoto path={m.image_url} urls={photoUrls} date={date} />
+                </Suspense>
               )}
               {i < measurements.length - 1 && (
                 <div className="border-b border-white/5 mt-1" />

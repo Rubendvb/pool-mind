@@ -10,14 +10,30 @@ import {
   getApplications,
   getConsumption,
   getMeasurements,
+  getMyOrganizations,
   getPool,
+  getPoolAccessMap,
   getPools,
   getProductsForPool,
+  getVisibleProducts,
 } from "@/lib/supabase/queries";
 import { ActivePoolSwitcher } from "@/components/pools/ActivePoolSwitcher";
 
 export default async function InsightsPage() {
-  const [pool, pools] = await Promise.all([getPool(), getPools()]);
+  // 200 applications cobre ~6 meses de histórico para o relatório mensal
+  // A tendência usa até 100 medições dos últimos 30 dias; o resto da página, as 20 últimas
+  // Só as medições dependem da piscina: o resto carrega ao mesmo tempo que ela
+  const [pool, pools, recent, applications, consumption] = await Promise.all([
+    getPool(),
+    getPools(),
+    getPool().then((p) => (p ? getMeasurements(p.id, 100) : [])),
+    getApplications(200),
+    getConsumption(),
+    // Reused by getProductsForPool below and by ActivePoolSwitcher
+    getVisibleProducts(),
+    getPoolAccessMap(),
+    getMyOrganizations(),
+  ]);
 
   if (!pool) {
     return (
@@ -35,14 +51,7 @@ export default async function InsightsPage() {
     );
   }
 
-  // 200 applications cobre ~6 meses de histórico para o relatório mensal
-  // A tendência usa até 100 medições dos últimos 30 dias; o resto da página, as 20 últimas
-  const [recent, applications, products, consumption] = await Promise.all([
-    getMeasurements(pool.id, 100),
-    getApplications(200),
-    getProductsForPool(pool.organization_id ?? null),
-    getConsumption(),
-  ]);
+  const products = await getProductsForPool(pool.organization_id ?? null);
   const measurements = recent.slice(0, 20);
 
   const now = new Date();

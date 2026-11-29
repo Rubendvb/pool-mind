@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/Toast";
 import { formatDateTimeBR } from "@/lib/utils/date";
 import { primaryButton } from "./styles";
@@ -10,6 +11,7 @@ export function VisitReportPanel({ visitId, generatedAt }: { visitId: string; ge
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ url: string; whatsapp: string; hasClientPhone: boolean } | null>(null);
   const { toast } = useToast();
+  const router = useRouter();
 
   async function generate() {
     setPending(true);
@@ -23,6 +25,8 @@ export function VisitReportPanel({ visitId, generatedAt }: { visitId: string; ge
       }
       setResult(body);
       toast("Relatório gerado");
+      // The route handler saved the report date: drop the pages kept by the router
+      router.refresh();
     } catch {
       setError("Sem conexão: o relatório é gerado no servidor. Tente quando a internet voltar.");
     } finally {

@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { LogoutButton } from "@/components/layout/LogoutButton";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 
 export default async function ConfiguracoesPage() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   return (
     <main className="pb-24 max-w-lg mx-auto w-full">

@@ -1,5 +1,6 @@
 "use server";
 import { createClient } from "@/lib/supabase/server";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { parseForm } from "@/lib/validation/common";
 import { signInSchema, signUpSchema } from "@/lib/validation/schemas";
@@ -13,6 +14,8 @@ export async function signInWithEmail(formData: FormData) {
 
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { error: error.message };
+  // Never show pages kept in the client cache from another account
+  revalidatePath("/", "layout");
   redirect(safeNextPath(formData.get("next")));
 }
 
@@ -39,5 +42,6 @@ export async function signUpWithEmail(formData: FormData) {
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  revalidatePath("/", "layout");
   redirect("/login");
 }

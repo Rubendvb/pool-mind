@@ -23,9 +23,10 @@ export const getPools = cache(async () => {
  * and a customer's pool must not become their default — and only then the oldest.
  */
 export const getPool = cache(async () => {
-  const pools = await getPools();
-  if (pools.length === 0) return null;
   const activeId = (await cookies()).get(ACTIVE_POOL_COOKIE)?.value;
+  // Without a cookie the personal organization is needed too: ask for both at once
+  const [pools] = await Promise.all([getPools(), activeId ? null : getPersonalOrgId()]);
+  if (pools.length === 0) return null;
   const active = pools.find((p) => p.id === activeId);
   if (active) return active;
   const personalOrg = await getPersonalOrgId();

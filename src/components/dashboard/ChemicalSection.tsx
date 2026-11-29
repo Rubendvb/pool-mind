@@ -42,14 +42,25 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, 
   let rules: ProductDosageRule[] = [];
   let plan: TreatmentPlanWithSteps | null = null;
   let lastCya: Awaited<ReturnType<typeof getLastCyaMeasurement>> = null;
+  // null = not loaded (informative only: a failure just hides the CYA estimate)
+  let applications: Awaited<ReturnType<typeof getCyaApplications>> | null = null;
 
   try {
-    [measurements, products, rules, plan, lastCya] = await Promise.all([
+    [measurements, products, rules, plan, lastCya, applications] = await Promise.all([
       getMeasurements(poolId, 1),
       getProductsForPool(organizationId),
       getDosageRules(),
       getActivePlan(poolId),
       getLastCyaMeasurement(poolId),
+      // Needs only the last CYA: doesn't wait for the rest of the section
+      poolVolume > 0
+        ? getLastCyaMeasurement(poolId)
+            .then((cya) => getCyaApplications(poolId, cya?.measured_at ?? null))
+            .catch((err) => {
+              log({ level: "warn", action: "ChemicalSection.cyaEstimate", poolId, error: String(err) });
+              return null;
+            })
+        : null,
     ]);
   } catch (err) {
     log({ level: "error", action: "ChemicalSection", poolId, error: String(err) });
@@ -71,9 +82,8 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, 
 
   // Informative only — never used in the dosage math
   let cyaEstimate: CyaEstimate | null = null;
-  if (poolVolume > 0) {
+  if (applications) {
     try {
-      const applications = await getCyaApplications(poolId, lastCya?.measured_at ?? null);
       cyaEstimate = estimateCya({ lastCya, applications, volumeLiters: poolVolume });
     } catch (err) {
       log({ level: "warn", action: "ChemicalSection.cyaEstimate", poolId, error: String(err) });

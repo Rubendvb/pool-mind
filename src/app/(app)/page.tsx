@@ -8,13 +8,19 @@ import { VolumeEditor } from "@/components/dashboard/VolumeEditor";
 import { NewMeasurementButton } from "@/components/measurements/NewMeasurementButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import Link from "next/link";
-import { getBusinessOrgs, getPool, getPoolAccess, getPools } from "@/lib/supabase/queries";
+import { getBusinessOrgs, getPool, getPoolAccess, getPoolAccessMap, getPools } from "@/lib/supabase/queries";
 import { canManage, canWrite } from "@/lib/sharing";
 import { ActivePoolSwitcher } from "@/components/pools/ActivePoolSwitcher";
 import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
 
 export default async function DashboardPage() {
-  const [pool, pools] = await Promise.all([getPool(), getPools()]);
+  // The access map doesn't depend on the pool: loaded here, reused by getPoolAccess
+  const [pool, pools, companies] = await Promise.all([
+    getPool(),
+    getPools(),
+    getBusinessOrgs(),
+    getPoolAccessMap(),
+  ]);
 
   if (!pool) {
     return (
@@ -25,7 +31,7 @@ export default async function DashboardPage() {
     );
   }
 
-  const [access, companies] = await Promise.all([getPoolAccess(pool.id), getBusinessOrgs()]);
+  const access = await getPoolAccess(pool.id);
   const writable = canWrite(access);
 
   return (
