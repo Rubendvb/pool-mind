@@ -145,13 +145,13 @@ Legenda: ✅ existe · 🟡 parcial · ❌ não existe
 
 | Requisito | Status | Situação atual / gap |
 |---|---|---|
-| CRM (clientes, propriedades, contratos) | 🟡 | Fase 13: `clients` → `properties` → `pools.property_id` em `/pro/clientes`. Contratos ficam para a Fase 14 |
+| CRM (clientes, propriedades, contratos) | ✅ | Fase 13: `clients` → `properties` → `pools.property_id` em `/pro/clientes`. Fase 14: contratos mensais (`service_contracts`) em `/pro/financeiro/clientes/[id]` |
 | Agenda, rotas, check-in/out | 🟡 | Fase 13: `service_visits`, agenda semanal `/pro/agenda`, dia em `/pro`, check-in/out no atendimento. Rotas otimizadas e recorrência de visitas: pendentes |
 | Relatório PDF + WhatsApp | ✅ | Fase 13: PDF (`@react-pdf/renderer`) no bucket privado `visit-reports`, link assinado de 7 dias, mensagem `wa.me` para o telefone do cliente |
 | Estoque: quantidade, validade, alerta | ✅ | `/produtos` + banner + `ShoppingListButton` |
-| Estoque: lotes, movimentações, mínimo configurável | ❌ | Threshold fixo (≤1 kg/L, ≤500 g/ml) |
+| Estoque: lotes, movimentações, mínimo configurável | ✅ | Fase 14: estoque da empresa (`/pro/estoque`) e pessoal; lotes com validade e custo, movimentações append-only, consumo pelo vencimento mais próximo (`/produtos/[id]`); `products.min_quantity` (sem mínimo: 1 kg/L ou 500 g/ml) |
 | Custo de insumos por aplicação | ✅ | `finance.ts` + `ApplicationsReport` + `MonthlyFinanceReport` |
-| Custo da visita, margem, orçamento, rentabilidade | ❌ | — |
+| Custo da visita, margem, orçamento, rentabilidade | ✅ | Fase 14: `/pro/financeiro` (mês, por cliente, equipe), custo por atendimento, orçamentos com PDF + WhatsApp em `/pro/orcamentos`. Só dono/admin. Limites em §12.3 |
 
 ### 3.6 Plataforma
 
@@ -163,7 +163,7 @@ Legenda: ✅ existe · 🟡 parcial · ❌ não existe
 | E2E (Playwright) | ❌ | — |
 | CI | ✅ | `.github/workflows/ci.yml` (lint, tsc, test, build) |
 | Logs | 🟡 | `src/lib/logger.ts` estruturado; falta destino (Sentry/Logflare) |
-| Auditoria | 🟡 | Ver bug/observação sobre `product_applications` |
+| Auditoria | 🟡 | `product_applications` append-only (Fase 7). Fase 14: `audit_log` de orçamentos, contratos, custos e equipe da empresa; histórico de estoque em `inventory_movements`. Falta auditar o restante (ex.: CRM) |
 | Aviso legal (não substitui FDS/profissional) | ❌ | — |
 | LGPD (exportar/excluir conta) | ❌ | — |
 
@@ -428,7 +428,7 @@ Aviso legal fixo (dashboard, resultado, plano e PDF): *"As recomendações são 
 | `016_equipment` ✅ | `pool_equipment`, `filter_pressure_logs`, `equipment_maintenance_logs` (no lugar de `backwash_logs`: filtro de cartucho é lavado, não retrolavado), `pump_runtime_logs` + view `pump_runtime_totals`; logs append-only (sem UPDATE) |
 | `017_multitenancy` ✅ | `organizations`, `memberships`, `pool_shares`, `pool_invitations`; `organization_id` **só em `pools`** (produtos, regras, tarefas e push continuam por usuário: o estoque é de quem aplica); funções `pool_access`/`can_*_pool`; policies de piscinas, medições, planos, equipamentos, logs e fotos reescritas; `apply_product_usage` aceita medição de piscina compartilhada com edição |
 | `018_field_service` ✅ | Empresa (`create_business_organization`), `org_invitations` + funções de equipe, `clients`, `properties`, `pools.property_id`, `service_visits`, `visit_applications()`, bucket `visit-reports`. Fotos da visita usam a foto da medição |
-| `019_erp` | `inventory_lots`, `inventory_movements`, `budgets`, `budget_items`, `notifications`, `audit_log` (Fase 14) |
+| `019_erp` ✅ | `products.organization_id` (estoque da empresa) e `min_quantity`; `inventory_lots`, `inventory_movements` e funções de estoque; `apply_product_usage` com lotes, custo no banco e empresa/piscina gravadas na aplicação; `service_contracts`, `org_cost_settings`, `visit_financials`, `budgets`, `budget_items`, `org_visit_costs()`, `org_loose_applications()`, `audit_log`, bucket `budget-documents`. `notifications` adiada (§12.3) |
 
 ### 7.3 Diagrama ER (alvo)
 
@@ -661,7 +661,7 @@ Formato de erro: `{ "error": { "code": "FORBIDDEN", "message": "…", "details":
 | Isolamento multi-tenant | ✅ | Fase 12: RLS por organização/compartilhamento + testes SQL que tentam ler e gravar dados de outro usuário (`supabase/tests/017_multitenancy.test.sql`, rodam no CI local com PGlite) |
 | Funções `SECURITY DEFINER` | 🔴 bug #3 | Revisar todas: `auth.uid()`, `search_path`, `REVOKE` de `anon` |
 | LGPD | ❌ | Exportar meus dados (JSON), excluir conta (cascade + anonimizar logs), política de privacidade, base legal para dados de clientes B2B |
-| Histórico químico imutável | 🟡 | Append-only + `audit_log` + `engine_version` em cada registro |
+| Histórico químico imutável | 🟡 | Aplicações e movimentações de estoque são append-only (Fases 7 e 14); o `audit_log` cobre valores e equipe. Falta `engine_version` em cada registro |
 | Proteção contra manipulação de dose | ❌ | Recalcular a dose no servidor ao registrar; gravar `calculated_amount` e `applied_amount`; sinalizar divergência > X% |
 | Validação de entrada | 🟡 | Zod em toda action/endpoint; `check` constraints físicas no banco |
 | Backup | ✅ Supabase (diário) | Ativar PITR no plano pago antes do B2B |
@@ -685,7 +685,7 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 | **11 — Equipamentos e hidráulica** ✅ | Migration 016; calculadora de filtração; válvula seletora; pressão e retrolavagem; tarefas ligadas a equipamentos | 9 | Média | — |
 | **12 — Multi-tenant + compartilhamento** ✅ | Migration 017; papéis (estrutura); convites; compartilhamento familiar; testes de RLS (SQL puro + PGlite, no lugar de pgTAP) | 9 | Alta | Reescrita de policies; regressão de acesso |
 | **13 — B2B campo** ✅ | Migration 018; empresa e equipe; CRM (clientes, imóveis); agenda; atendimento offline; PDF + WhatsApp | 12 | Alta | Offline/sincronização |
-| **14 — ERP** | Lotes, movimentações, custo da visita, orçamentos, rentabilidade, equipe | 13 | Alta | — |
+| **14 — ERP** ✅ | Migration 019; estoque da empresa com lotes e movimentações; contratos; custo da visita; orçamentos com PDF; rentabilidade por mês, cliente e equipe; auditoria | 13 | Alta | — |
 | **15 — Inteligência** | IA explicando o resultado do motor (nunca calculando), tendências, previsão de esgotamento, OCR de fita, clima | 10 | Média | Alucinação: sempre mostrar os números do motor, não os da IA |
 
 **Quick wins** (encaixam na fase 7):
@@ -721,6 +721,25 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 - **Observações:** `service_visits.notes` é uma só: o que se escreve ao agendar aparece no atendimento e no relatório do cliente (o formulário avisa). Nota interna separada: pendente.
 - **Relatório:** PDF gerado no servidor só para atendimento concluído e só pela equipe; salvo em `visit-reports/<empresa>/<atendimento>.pdf` (privado). O cliente recebe link assinado de 7 dias pelo WhatsApp (`wa.me/<telefone>` quando o cliente tem telefone com DDD). Gerar de novo sobrescreve o PDF e cria outro link.
 - **Pendências:** contratos e recorrência de visitas, rotas, fotos próprias da visita (hoje: foto da medição), assinatura do cliente, e-mail do relatório, transferência de piscina entre organizações, WhatsApp Cloud API.
+
+### 12.3 Fase 14 — decisões e limites
+
+- **Estoque da empresa × pessoal:** `products.organization_id` nulo = pessoal (a regra da Fase 12 continua). Com empresa: a equipe lê (inclusive o custo de compra), dono/admin cadastram e movimentam. Um produto da empresa só pode ser aplicado pela equipe e em piscina da mesma empresa, com medição; isso vale também para as etapas do plano (RLS).
+- **Qual produto a dose usa:** `productsForPool()` (painel, simulador e plano). Piscina da empresa → produtos da empresa; enquanto ela não tiver **nenhum produto ativo**, cada pessoa usa os próprios. Assim que houver um produto ativo, os pessoais saem das doses nessas piscinas. Outras piscinas → só os produtos da pessoa.
+- **Lotes são a fonte do estoque:** `products.quantity` = soma dos lotes e `products.expiration_date` = a maior validade entre os lotes com saldo (o motor só descarta o produto quando todo o estoque venceu), mantidos por trigger. O app não altera a quantidade direto: ela só muda por entrada, contagem/descarte (com motivo), aplicação ou desativação do controle, sempre com movimentação. O estoque que já existia virou um lote "Estoque inicial".
+- **Ordem de uso:** válidos que vencem antes → sem validade → vencidos. Vencido não bloqueia (a aplicação já aconteceu), mas gera alerta e pode ser descartado. Não dá para escolher o lote ao aplicar.
+- **Unidade:** só muda com o estoque zerado; lotes da unidade antiga ficam fechados.
+- **Custo da aplicação:** calculado no banco (custo do lote; sem ele, preço do produto). `p_cost` é ignorado. Se alguma parte não tem preço, o custo fica **nulo**, nunca subestimado. A prévia antes de aplicar usa só o preço do produto e pode diferir do valor gravado.
+- **De quem é o custo:** a aplicação grava na hora a piscina, a empresa (se quem aplicou é da equipe) e se o estoque era da empresa. Sair da equipe não muda o passado. O produto de quem só tem compartilhamento nunca é custo da empresa; produto pessoal usado pela equipe em piscina da empresa é (dono/admin veem só a soma). Aplicações anteriores à 019 foram atribuídas pela equipe da época da migração.
+- **Aplicação em dupla:** se duas pessoas aplicarem a mesma etapa com produto da empresa, o estoque é debitado uma vez; a segunda recebe um aviso.
+- **Valores só para dono/admin:** técnicos e clientes leem `service_visits`, então preço e custos ficam em `visit_financials`. As páginas com valores ficam em `/pro/financeiro` e `/pro/orcamentos`, que o service worker não guarda no aparelho; a página do atendimento e a do cliente (guardadas offline) só têm o link.
+- **Custo do atendimento:** produtos aplicados entre check-in e check-out + tempo × custo da hora + custo fixo + outros. O custo da hora e o fixo são **copiados ao concluir**: mudar o padrão vale só para os próximos. Sem valor = "não informado" (diferente de zero) e o total avisa que está incompleto. Atendimentos concluídos antes da 019 não têm custo da hora nem fixo até alguém preencher. Cada aplicação conta uma vez: se dois atendimentos da mesma piscina se sobrepõem, vale o que começou por último. Etapas marcadas como "Feito" não têm custo.
+- **Receita (prevista, não é caixa):** contratos mensais proporcionais aos dias ativos no mês + preço avulso do atendimento + orçamentos **concluídos** (pela data da conclusão; aprovado ainda não conta). O sistema não cruza as três fontes: o mesmo serviço deve ser lançado em uma só (os formulários avisam).
+- **Contratos:** o valor não muda; para reajustar, encerre e crie outro a partir do dia seguinte. Excluir é só para erro de cadastro (tira a receita de todos os meses). Cliente com contrato, orçamento ou atendimento com custos não pode ser excluído, só arquivado.
+- **Histórico e piscinas:** excluir uma piscina apaga os atendimentos dela e, com eles, o preço e os custos. O custo dos produtos continua, em "fora de atendimento" e sem cliente. O atendimento guarda o cliente da conclusão; as aplicações fora de atendimento seguem o cliente atual da piscina.
+- **Orçamentos:** gravados só por `save_budget` (cabeçalho e itens juntos, total calculado no banco) e `set_budget_status`. Fora do rascunho ficam travados (reabra para editar); vencido não pode ser enviado nem aprovado. O PDF só existe fora do rascunho, e gerar de novo sobrescreve o arquivo: links de 7 dias já enviados passam a mostrar a versão nova. Não é nota fiscal. Aprovação pelo cliente no app: pendente.
+- **Auditoria:** `audit_log` (append-only, por trigger) de orçamentos, contratos, custos e equipe, sem os campos de observação; só empresas. Alterações de itens aparecem só pelo total. O CRM fica de fora para não copiar dados pessoais de clientes.
+- **Pendências:** notificações no app (`notifications`; hoje só há alertas na tela), perdas e descartes no resultado, custo da hora por pessoa, despesas gerais, impostos e pagamentos, transferência de produtos entre pessoal e empresa ou entre técnicos (um estoque por empresa, sem separação por veículo), recorrência de visitas e rotas (já pendentes da Fase 13).
 
 ## 13. Critérios de aceite do próximo MVP (fases 7–9)
 

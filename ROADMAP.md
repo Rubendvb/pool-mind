@@ -158,7 +158,7 @@ _Detalhamento completo, bugs, modelo de dados, motor químico v2 e critérios de
 | 11 — Equipamentos e hidráulica ✅ | Equipamentos, filtração nominal × efetiva, válvula seletora, pressão e retrolavagem, horas de bomba, tarefas sugeridas (migration 016) | 9 | Média |
 | 12 — Multi-tenant ✅ | Organização pessoal, papéis (estrutura), compartilhamento de piscina por convite com permissão de leitura/edição, RLS reescrita e testada (migration 017) | 9 | Alta |
 | 13 — B2B campo ✅ | Empresa e equipe por convite, clientes e imóveis, agenda, atendimento em campo offline, relatório PDF + WhatsApp (migration 018) | 12 | Alta |
-| 14 — ERP | Lotes, movimentações, custo da visita, orçamentos, equipe | 13 | Alta |
+| 14 — ERP ✅ | Estoque da empresa com lotes e movimentações, contratos, custo da visita, orçamentos com PDF, rentabilidade por mês/cliente/equipe, auditoria (migration 019) | 13 | Alta |
 | 15 — Inteligência | IA explicando o motor (nunca calculando), tendências, OCR, clima | 10 | Média |
 
 ---

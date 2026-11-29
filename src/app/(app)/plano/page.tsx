@@ -10,7 +10,7 @@ import {
   getPlanHistory,
   getPool,
   getPoolAccess,
-  getProducts,
+  getVisibleProducts,
 } from "@/lib/supabase/queries";
 import { canWrite } from "@/lib/sharing";
 import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
@@ -35,7 +35,8 @@ export default async function PlanoPage() {
     getActivePlan(pool.id),
     getMeasurements(pool.id, 1),
     getPlanHistory(pool.id),
-    getProducts(),
+    // Looked up by id: a step may use the company's stock or the user's own
+    getVisibleProducts(),
     getPoolAccess(pool.id),
   ]);
   const writable = canWrite(access);

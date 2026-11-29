@@ -5,6 +5,7 @@ import { applyProduct } from "@/lib/supabase/applications";
 import { requirePoolAccess } from "@/lib/supabase/access";
 import { fetchCarryOverSteps } from "@/lib/supabase/queries/treatment";
 import { calcDosages, ENGINE_VERSION, RANGES_VERSION } from "@/lib/chemistry";
+import { productsForPool } from "@/lib/erp";
 import { buildPlanSteps, canApply, isPlanFinished, stepStates } from "@/lib/treatment/plan";
 import { idSchema, parse } from "@/lib/validation/common";
 import { completeStepSchema } from "@/lib/validation/schemas";
@@ -34,8 +35,8 @@ export async function createTreatmentPlan(poolId: string) {
   const access = await requirePoolAccess(supabase, id.data, "write");
   if (!access.ok) return { error: access.error };
 
-  // Doses use the caller's own products and rules (stock is personal, also in shared pools)
-  const { data: pool } = await supabase.from("pools").select("id, volume, type").eq("id", id.data).maybeSingle();
+  // Company pool: the company's products (staff only, by RLS); otherwise the caller's own
+  const { data: pool } = await supabase.from("pools").select("id, volume, type, organization_id").eq("id", id.data).maybeSingle();
   if (!pool) return { error: "Piscina não encontrada" };
   if (!(pool.volume > 0)) return { error: "Configure o volume da piscina antes de gerar o plano." };
 
@@ -56,7 +57,7 @@ export async function createTreatmentPlan(poolId: string) {
   const recs = calcDosages(
     measurement as Measurement,
     pool.volume,
-    (products ?? []) as Product[],
+    productsForPool((products ?? []) as Product[], pool.organization_id),
     (rules ?? []) as ProductDosageRule[],
     { poolType: pool.type as PoolType }
   );
@@ -212,7 +213,8 @@ export async function completePlanStep(input: {
     if (!canApply(step) || !step.product_id) {
       return { error: "Esta etapa não tem um produto com dose calculada para debitar do estoque." };
     }
-    // Shared pools: a plan made by another member points at THEIR stock (RLS hides it)
+    // Shared pools: a plan made by another member points at THEIR stock (RLS hides it).
+    // Company stock is visible to the whole team
     const { data: ownProduct } = await supabase.from("products").select("id").eq("id", step.product_id).maybeSingle();
     if (!ownProduct) {
       return {
@@ -268,7 +270,8 @@ export async function completePlanStep(input: {
 
   revalidatePlanViews();
   if (applicationId) {
-    revalidatePath("/produtos");
+    revalidatePath("/produtos", "layout");
+    revalidatePath("/pro", "layout");
     revalidatePath("/insights");
   }
 }

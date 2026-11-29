@@ -92,6 +92,13 @@ export default async function AtendimentoPage({ params }: { params: Promise<{ id
 
         {visit.status === "done" && staff && <VisitReportPanel visitId={visit.id} generatedAt={visit.report_generated_at} />}
 
+        {/* Link only: this page is stored offline on the device, money is not */}
+        {visit.status === "done" && admin && (
+          <Link href={`/pro/financeiro/atendimentos/${visit.id}`} className="glass p-4 text-sm text-ocean-200 hover:bg-white/5">
+            Preço e custos do atendimento <span aria-hidden>›</span>
+          </Link>
+        )}
+
         {admin && (visit.status === "scheduled" || visit.status === "in_progress") && (
           <VisitAdminControls
             visitId={visit.id}

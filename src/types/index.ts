@@ -114,6 +114,9 @@ export interface Product {
   package_quantity: number | null; // quantity per package in price_unit
   // Phase 8: link to a reference product with an exact stoichiometric formula
   catalog_key?: string | null;
+  // Fase 14: company stock (null/absent = personal) and the low-stock threshold
+  organization_id?: string | null;
+  min_quantity?: number | null;
 }
 
 export interface DosageRecommendation {
@@ -216,6 +219,8 @@ export interface ProductApplication {
   applied_at: string;
   notes: string | null;
   created_at: string;
+  /** Fase 14: the product came from a company's stock */
+  company_stock?: boolean;
 }
 
 // ─── Phase 10: treatment plans ──────────────────────────────────────────────

@@ -110,10 +110,14 @@ src/
 
 **`org_invitations`** (equipe; papéis `admin`/`technician`; hash do token, 7 dias, uso único) · **`clients`** → **`properties`** → `pools.property_id` (CRM da empresa; org copiada por trigger) · **`service_visits`** (atendimento: `scheduled → in_progress → done | cancelled`, check-in/out, medições de chegada/saída, `checklist`, `notes`, `report_path`; org copiada da piscina por trigger)
 
+**`products`** — `organization_id` nulo = pessoal; preenchido = estoque da empresa (equipe lê, dono/admin escrevem). `quantity` (soma dos lotes; nulo = não controlado) e, com estoque controlado, `expiration_date` vêm de **`inventory_lots`** por trigger. **`inventory_movements`** é append-only. Estoque só muda por `add_stock_entry`/`adjust_lot`/`stop_stock_tracking`/`apply_product_usage`
+
+**Financeiro da empresa (só dono/admin)**: `service_contracts` (valor mensal fixo), `org_cost_settings`, `visit_financials` (valores copiados ao concluir), `budgets`/`budget_items` (escritos só por `save_budget`/`set_budget_status`), `audit_log`. Nunca colocar preço ou custo em `service_visits`: técnicos e clientes leem essa tabela
+
 **`pool_shares`** (`pool_id`, `user_id`, `permission` read/write) e **`pool_invitations`** (hash SHA-256 do token, expira em 7 dias, uso único)
 
 ### RLS
-Todas as tabelas têm RLS ativo. Dados pessoais (produtos, regras, tarefas, push, aplicações) por `user_id`. Dados da piscina (piscina, medições, planos, equipamentos, logs, fotos) por `pool_access(pool_id)` → `manage` | `write` | `read` | null (organização ou compartilhamento); policies usam `can_read_pool`/`can_write_pool`/`can_manage_pool` (SECURITY DEFINER, evitam recursão). Testes de RLS: `npm run test:sql` (PGlite + `supabase/tests/*.test.sql`).
+Todas as tabelas têm RLS ativo. Dados pessoais (tarefas, push, aplicações, produtos sem empresa) por `user_id`; produtos da empresa pelo papel na organização; regras, lotes e movimentações seguem o produto (`can_read_product`/`can_manage_product`). Dados da piscina (piscina, medições, planos, equipamentos, logs, fotos) por `pool_access(pool_id)` → `manage` | `write` | `read` | null (organização ou compartilhamento); policies usam `can_read_pool`/`can_write_pool`/`can_manage_pool` (SECURITY DEFINER, evitam recursão). Testes de RLS: `npm run test:sql` (PGlite + `supabase/tests/*.test.sql`).
 
 ### Trigger
 `trg_advance_task_due` — ao marcar uma tarefa como `concluida`, recalcula `next_due` e redefine `status = 'pendente'` automaticamente.
@@ -127,6 +131,7 @@ Aplicadas pelo SQL Editor do Supabase, em ordem (lista completa no README). Dest
 - `014_treatment_plans.sql` — `treatment_plans` (1 ativo por piscina) e `treatment_steps`; RLS checa posse da piscina/produto; só colunas de execução são atualizáveis (grants por coluna); sem DELETE
 - `016_equipment.sql` — `pool_equipment` (tipo e piscina fixos após criar; grants por coluna), `filter_pressure_logs` (sempre em kgf/cm²), `equipment_maintenance_logs`, `pump_runtime_logs` (1 por dia; total somado na view `pump_runtime_totals`, `security_invoker`); RLS checa posse via piscina e o tipo do equipamento; logs append-only (sem UPDATE, só DELETE)
 - `018_field_service.sql` — empresa + equipe (`create_org_invitation`/`accept_org_invitation`/`org_members`/`set_org_member_role`/`remove_org_member`), `clients`, `properties`, `pools.property_id`, `service_visits` (técnico só altera o seu ou sem técnico), `visit_applications()`, bucket privado `visit-reports` (`<org>/<visita>.pdf`, só equipe); helpers `is_org_staff`/`is_org_admin`
+- `019_erp.sql` — estoque da empresa, lotes/movimentações, `apply_product_usage` por lote (custo calculado no banco, `p_cost` ignorado; grava `pool_id`, `organization_id` e `company_stock`), contratos, custos, orçamentos, `org_visit_costs()`/`org_loose_applications()` (cada aplicação conta uma vez), `audit_log`, bucket `budget-documents` (só admin). UPDATE de `products` por coluna, sem `quantity`: manter igual a `PRODUCT_UPDATABLE_COLUMNS` (testado); sem DELETE
 - `017_multitenancy.sql` — organizações (backfill + trigger em `auth.users`), `pools.organization_id`, `pool_shares`, `pool_invitations`, funções de acesso, policies reescritas, RPCs `create_pool_invitation`/`get_pool_invitation`/`accept_pool_invitation`/`pool_members`/`my_pool_access`/`pool_cya_applications`; `apply_product_usage` aceita medição de piscina com `write`
 
 ---
@@ -169,6 +174,8 @@ Cada recomendação traz `effect` (parâmetro corrigido) e `requiresRetest` (dos
 - `getPool()` devolve a **piscina ativa** (cookie `active_pool_id`, validado contra as piscinas do usuário; senão a mais antiga). `getPools()` lista todas. Trocar a ativa: `setActivePool` em `src/app/(app)/piscinas/actions.ts`
 - Nunca filtrar piscina por `user_id` (piscinas podem ser compartilhadas): RLS limita a leitura; antes de gravar, Server Actions chamam `requirePoolAccess(supabase, poolId, "write" | "manage")` (`src/lib/supabase/access.ts`) — um UPDATE barrado pela RLS afeta 0 linhas sem erro
 - Dados da empresa (Fase 13): `requireOrgRole(supabase, orgId, STAFF_ROLES | ADMIN_ROLES)` antes de gravar; páginas `/pro` usam `getProContext()` (`src/lib/supabase/proContext.ts`, empresa ativa no cookie `active_org_id`)
+- Produtos para doses: sempre `productsForPool()`/`getProductsForPool(pool.organization_id)`; `getProducts()` traz só os pessoais e `getVisibleProducts()` traz tudo o que a RLS permite (só para buscar por id). Nunca filtrar produto por `user_id`
+- Tabelas com UPDATE por coluna: não usar `upsert` (tentaria alterar a chave); fazer update e, se não alterou nenhuma linha, insert. Listas que somam dinheiro usam `fetchAll` (o PostgREST corta em 1000 linhas)
 - UI: `getPoolAccess(poolId)` / `getPoolAccessMap()` + `canWrite`/`canManage` de `@/lib/sharing` para esconder ações; `<SharedPoolNotice>` nas páginas da piscina
 - Funções de leitura usam `cache()` do React para deduplicação por request
 - Mutações (insert/update) chamam `revalidatePath()` para invalidar o cache
@@ -228,10 +235,18 @@ Fase 12 ✅ concluída (requer aplicar a migration `017_multitenancy.sql`):
 Fase 13 ✅ concluída (requer aplicar a migration `018_field_service.sql`):
 - Área profissional em `/pro` (Hoje, Agenda, Clientes, Equipe), entrada por Configurações e pelo dashboard; convite de equipe em `/pro/convite/[token]`. Seletor de piscina agrupa pessoais / empresa / compartilhadas; `getPool()` cai na piscina pessoal mais antiga
 - Domínio puro em `src/lib/fieldService/` (`team`, `agenda` em horário de Brasília, `visit` — máquina de estados `applyVisitEvent` + fila `applySyncResults`/`compactQueue` —, `report`)
-- Atendimento `/pro/atendimentos/[id]` (`VisitRunner`): eventos com id do aparelho no IndexedDB (`src/lib/offline/visitQueue.ts`) → `POST /api/v1/service-visits/[id]/sync` (route handler, idempotente, para no primeiro erro). Produtos não entram na fila: correção pelo plano (online). Página guardada no cache do SW (`OFFLINE_CACHE` = `CACHE` do `sw.js`, hoje `pool-mind-v3`)
+- Atendimento `/pro/atendimentos/[id]` (`VisitRunner`): eventos com id do aparelho no IndexedDB (`src/lib/offline/visitQueue.ts`) → `POST /api/v1/service-visits/[id]/sync` (route handler, idempotente, para no primeiro erro). Produtos não entram na fila: correção pelo plano (online). Página guardada no cache do SW (`OFFLINE_CACHE` = `CACHE` do `sw.js`, hoje `pool-mind-v4`)
 - Relatório: `POST /api/v1/service-visits/[id]/report` → PDF (`src/lib/reports/visitPdf.tsx`, `@react-pdf/renderer`, Helvetica: sem emoji/setas) no bucket `visit-reports`, link assinado de 7 dias + `wa.me`
 - Decisões e limites: `docs/LEVANTAMENTO_MELHORIAS.md` §12.2
 
-Próxima: Fase 14 — ERP (lotes, movimentações, custo da visita, orçamentos, rentabilidade).
+Fase 14 ✅ concluída (requer aplicar a migration `019_erp.sql` junto com o deploy):
+- Estoque da empresa em `/pro/estoque`; lotes, entradas, contagem/descarte e movimentações em `/produtos/[id]` (pessoal e empresa). Piscina da empresa usa os produtos da empresa (ou os pessoais, enquanto ela não tiver produto ativo)
+- `/pro/financeiro` (mês, por cliente, equipe, custos padrão, histórico), `/pro/financeiro/atendimentos/[id]` (custo e preço), `/pro/financeiro/clientes/[id]` (contratos e orçamentos), `/pro/orcamentos` + PDF em `POST /api/v1/budgets/[id]/pdf` (`src/lib/reports/budgetPdf.tsx`)
+- Domínio puro em `src/lib/erp/` (`stock`, `budget` — `BUDGET_TRANSITIONS` igual ao SQL, testado —, `profit`, `audit`). Nada é estimado: valor desconhecido fica fora da soma e aparece em `missing`; em branco ≠ zero (usar `DecimalField`, não `CurrencyInput`, quando zero importa)
+- Páginas com valores só em `/pro/financeiro` e `/pro/orcamentos` (`NO_STORE` no `sw.js`): as demais podem ficar guardadas no aparelho
+- Formulários novos: `useModalForm` e `FormParts` em `components/pro/`
+- Decisões e limites: `docs/LEVANTAMENTO_MELHORIAS.md` §12.3
 
-> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/`, `lib/photos*.ts`, `app/(app)/plano/`, `app/(app)/diagnostico/`, `components/{treatment,diagnosis}/`, `lib/treatment/`, `lib/diagnosis/`, `app/(app)/piscinas/[id]/{equipamentos,filtracao,valvula,compartilhar}/`, `app/(app)/convite/[token]/`, `components/{equipment,sharing}/`, `lib/equipment/`, `lib/sharing/`, `supabase/tests/`, `scripts/test-sql.mjs`, `app/(app)/pro/`, `app/api/v1/service-visits/`, `components/pro/`, `lib/fieldService/`, `lib/offline/`, `lib/reports/` e `lib/supabase/proContext.ts`.
+Próxima: Fase 15 — Inteligência (IA explicando o resultado do motor, tendências, previsão de esgotamento, OCR de fita, clima).
+
+> Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/`, `lib/photos*.ts`, `app/(app)/plano/`, `app/(app)/diagnostico/`, `components/{treatment,diagnosis}/`, `lib/treatment/`, `lib/diagnosis/`, `app/(app)/piscinas/[id]/{equipamentos,filtracao,valvula,compartilhar}/`, `app/(app)/convite/[token]/`, `components/{equipment,sharing}/`, `lib/equipment/`, `lib/sharing/`, `supabase/tests/`, `scripts/test-sql.mjs`, `app/(app)/pro/`, `app/api/v1/service-visits/`, `components/pro/`, `lib/fieldService/`, `lib/offline/`, `lib/reports/`, `lib/supabase/proContext.ts`, `lib/erp/`, `app/(app)/produtos/[id]/`, `app/(app)/pro/{estoque,orcamentos,financeiro}/` e `app/api/v1/budgets/`.

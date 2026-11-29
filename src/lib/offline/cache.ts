@@ -1,6 +1,6 @@
 // Must match CACHE in public/sw.js: pages stored here are served by the
 // service worker's navigation fallback when the device is offline.
-export const OFFLINE_CACHE = "pool-mind-v3";
+export const OFFLINE_CACHE = "pool-mind-v4";
 
 /** Stores the HTML of same-origin pages for offline use (no-op without Cache API / SW) */
 export async function cachePages(urls: string[]): Promise<number> {

@@ -23,6 +23,7 @@ import {
 } from "@/lib/equipment";
 import { getTodayBrazil } from "@/lib/utils/date";
 import { isInviteToken, SHARE_PERMISSIONS } from "@/lib/sharing";
+import { BUDGET_STATUSES, MAX_BUDGET_ITEMS, budgetSubtotal } from "@/lib/erp";
 import { CHECKLIST_KEYS, fromLocalInput, TEAM_INVITE_ROLES } from "@/lib/fieldService";
 
 // Enum values mirror the CHECK constraints in supabase/migrations and the unions in src/types.
@@ -177,6 +178,20 @@ export const newMeasurementSchema = measurementSchema.extend({
 
 // ─── Products ─────────────────────────────────────────────────────────────
 
+// numeric(12,3) columns
+const MAX_STOCK = 999_999_999;
+
+/**
+ * Columns clients may UPDATE on products (column-level GRANT in migration 019).
+ * `quantity` is not here: stock changes only through the stock functions.
+ * updateProduct must stay within this list (guarded by a test).
+ */
+export const PRODUCT_UPDATABLE_COLUMNS = [
+  "name", "category", "manufacturer", "concentration", "unit", "expiration_date", "notes", "is_active",
+  "dosage_reference_amount", "dosage_reference_liters", "dosage_effect_value", "dosage_effect_type",
+  "price", "price_unit", "package_quantity", "catalog_key", "min_quantity", "deleted_at",
+] as const;
+
 export const productSchema = z
   .object({
     name: requiredText("Nome do produto", 100),
@@ -184,7 +199,8 @@ export const productSchema = z
     unit: z.enum(UNITS, { error: "Unidade inválida" }),
     manufacturer: optionalText("Fabricante", 100),
     concentration: optionalNumber("Concentração", { positive: true, max: 100 }),
-    quantity: optionalNumber("Quantidade em estoque", { min: 0 }),
+    quantity: optionalNumber("Quantidade em estoque", { min: 0, max: MAX_STOCK }),
+    min_quantity: optionalNumber("Estoque mínimo", { min: 0, max: MAX_STOCK }),
     expiration_date: optionalDate("Validade"),
     notes: optionalText("Observações", 1000),
     dosage_reference_amount: optionalNumber("Quantidade de referência", { positive: true }),
@@ -210,6 +226,13 @@ export const productSchema = z
   .refine((p) => p.catalog_key === null || getCatalogItem(p.catalog_key)?.category === p.category, {
     error: "O produto de referência não corresponde à categoria escolhida",
   });
+
+/** Product edit: the stock itself (quantity) is not part of the form */
+export const productUpdateSchema = productSchema.transform((p) => {
+  const { quantity, ...rest } = p;
+  void quantity;
+  return rest;
+});
 
 // Manufacturer table sent as JSON ([{ reading, amount }]); blank/absent → null (fixed amount)
 const doseTableField = z
@@ -493,3 +516,79 @@ export const visitEventSchema = z.discriminatedUnion("type", [
 export const visitSyncSchema = z.object({
   events: z.array(z.unknown()).min(1).max(50, { error: "Envie no máximo 50 eventos por vez" }),
 });
+
+// ─── ERP (Fase 14, migration 019) ───────────────────────────────────────────
+
+const MAX_MONEY = 9_999_999;
+const optionalMoney = (label: string) => optionalNumber(label, { min: 0, max: MAX_MONEY });
+
+const requiredDate = (label: string) => z.iso.date({ error: `${label}: informe uma data válida` });
+
+export const stockEntrySchema = z.object({
+  quantity: requiredNumber("Quantidade", { positive: true, max: MAX_STOCK }),
+  unit: z.enum(UNITS, { error: "Unidade inválida" }),
+  lot_code: optionalText("Lote", 60),
+  expires_at: optionalDate("Validade"),
+  total_cost: optionalMoney("Valor pago"),
+  idempotency_key: idSchema,
+});
+
+export const lotAdjustSchema = z.object({
+  counted: requiredNumber("Quantidade contada", { min: 0, max: MAX_STOCK }),
+  reason: requiredText("Motivo", 200),
+});
+
+export const lotLabelSchema = z.object({
+  lot_code: optionalText("Lote", 60),
+  expires_at: optionalDate("Validade"),
+});
+
+export const contractSchema = z
+  .object({
+    description: requiredText("Descrição", 200),
+    monthly_price: requiredNumber("Valor mensal", { positive: true, max: MAX_MONEY }),
+    starts_on: requiredDate("Início"),
+    ends_on: optionalDate("Término"),
+  })
+  .refine((c) => c.ends_on === null || c.ends_on >= c.starts_on, {
+    error: "O término não pode ser antes do início",
+  });
+
+export const costSettingsSchema = z.object({
+  labor_cost_per_hour: optionalMoney("Custo da hora"),
+  visit_fixed_cost: optionalMoney("Custo fixo por atendimento"),
+});
+
+export const visitFinancialsSchema = z.object({
+  price: optionalMoney("Preço cobrado"),
+  labor_cost_per_hour: optionalMoney("Custo da hora"),
+  fixed_cost: optionalMoney("Custo fixo"),
+  other_cost: optionalMoney("Outros custos").transform((v) => v ?? 0),
+  notes: optionalText("Observações", 1000),
+});
+
+export const budgetStatusSchema = z.enum(BUDGET_STATUSES, { error: "Situação inválida" });
+
+export const budgetSchema = z
+  .object({
+    title: requiredText("Título", 120),
+    valid_until: optionalDate("Validade"),
+    notes: optionalText("Observações", 2000),
+    discount: optionalMoney("Desconto").transform((v) => v ?? 0),
+    items: z
+      .array(
+        z.object({
+          kind: z.enum(["service", "product"], { error: "Tipo de item inválido" }),
+          description: requiredText("Descrição do item", 200),
+          quantity: requiredNumber("Quantidade do item", { min: 0.001, max: 999_999 }),
+          unit_price: requiredNumber("Preço do item", { min: 0, max: MAX_MONEY }),
+        }),
+        { error: "Itens inválidos" }
+      )
+      .min(1, { error: "Adicione pelo menos um item" })
+      .max(MAX_BUDGET_ITEMS, { error: `No máximo ${MAX_BUDGET_ITEMS} itens` }),
+  })
+  .refine((b) => b.discount <= budgetSubtotal(b.items), {
+    error: "O desconto não pode ser maior que o total dos itens",
+  })
+  .refine((b) => budgetSubtotal(b.items) <= 999_999_999, { error: "Total do orçamento muito alto" });

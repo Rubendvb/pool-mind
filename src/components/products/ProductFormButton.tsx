@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { useToast } from "@/components/ui/Toast";
@@ -45,9 +45,11 @@ const labelClass = "text-xs text-ocean-400 font-medium";
 
 interface Props {
   product?: Product;
+  /** New product in this company's stock (default: the user's own) */
+  orgId?: string;
 }
 
-export function ProductFormButton({ product }: Props) {
+export function ProductFormButton({ product, orgId }: Props) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +64,9 @@ export function ProductFormButton({ product }: Props) {
   const [concentration, setConcentration] = useState(product?.concentration?.toString() ?? "");
   const [unit, setUnit] = useState<ProductUnit>(product?.unit ?? "g");
   const isEdit = !!product;
+  // Tracked stock: the expiry belongs to each lot
+  const tracked = isEdit && product.quantity !== null;
+  const id = useId();
   const catalogOptions = catalogForCategory(category);
   const linkedItem = getCatalogItem(catalogKey);
 
@@ -94,7 +99,7 @@ export function ProductFormButton({ product }: Props) {
     const formData = new FormData(e.currentTarget);
     const result = isEdit
       ? await updateProduct(product.id, formData)
-      : await addProduct(formData);
+      : await addProduct(formData, orgId ?? null);
     if (result?.error) {
       setError(result.error);
       setPending(false);
@@ -223,19 +228,40 @@ export function ProductFormButton({ product }: Props) {
                 className={inputClass}
               />
             </div>
-            <div className="flex flex-col gap-1">
-              <label className={labelClass}>Quantidade disponível</label>
-              <input
-                name="quantity"
-                type="number"
-                min="0"
-                step="0.01"
-                defaultValue={product?.quantity ?? ""}
-                placeholder="Ex: 1000"
-                className={inputClass}
-              />
-            </div>
+            {isEdit ? (
+              <div className="flex flex-col gap-1">
+                <label htmlFor={`${id}-min`} className={labelClass}>Estoque mínimo ({unit})</label>
+                <input
+                  id={`${id}-min`}
+                  name="min_quantity"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  defaultValue={product.min_quantity ?? ""}
+                  placeholder="Padrão"
+                  aria-describedby={`${id}-min-hint`}
+                  className={inputClass}
+                />
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1">
+                <label className={labelClass}>Quantidade disponível</label>
+                <input
+                  name="quantity"
+                  type="number"
+                  min="0"
+                  step="0.001"
+                  placeholder="Ex: 1000"
+                  className={inputClass}
+                />
+              </div>
+            )}
           </div>
+          {isEdit && (
+            <p id={`${id}-min-hint`} className="text-[11px] text-ocean-400 leading-snug">
+              Sem mínimo definido, o aviso aparece com 1 kg/L ou 500 g/ml. A quantidade muda em “Estoque” (entrada, contagem ou descarte).
+            </p>
+          )}
 
           {/* Fabricante */}
           <div className="flex flex-col gap-1">
@@ -249,8 +275,8 @@ export function ProductFormButton({ product }: Props) {
             />
           </div>
 
-          {/* Validade */}
-          <div className="flex flex-col gap-1">
+          {/* Validade (em produto com estoque, cada lote tem a sua) */}
+          {!tracked && <div className="flex flex-col gap-1">
             <label className={labelClass}>Validade</label>
             <input
               name="expiration_date"
@@ -258,7 +284,7 @@ export function ProductFormButton({ product }: Props) {
               defaultValue={product?.expiration_date ?? ""}
               className={inputClass}
             />
-          </div>
+          </div>}
 
           {/* Observações */}
           <div className="flex flex-col gap-1">

@@ -33,10 +33,8 @@ export function ShoppingListButton({ lowStock, expiringSoon }: Props) {
     if (expiringSoon.length > 0) {
       lines.push("VENCENDO EM BREVE:");
       expiringSoon.forEach((p) => {
-        const exp = p.expiration_date
-          ? new Date(p.expiration_date + "T00:00:00").toLocaleDateString("pt-BR")
-          : "data desconhecida";
-        lines.push(`• ${p.name} (vence ${exp})`);
+        // With several lots, the one expiring isn't necessarily the product's date
+        lines.push(`• ${p.name}`);
       });
       lines.push("");
     }

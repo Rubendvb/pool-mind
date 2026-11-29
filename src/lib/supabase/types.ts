@@ -25,6 +25,9 @@ export interface Database {
           price_unit: string | null;
           package_quantity: number | null;
           catalog_key: string | null;
+          /** Migration 019: company stock (null = personal) */
+          organization_id: string | null;
+          min_quantity: number | null;
           deleted_at: string | null;
         };
         Insert: {
@@ -48,14 +51,16 @@ export interface Database {
           price_unit?: string | null;
           package_quantity?: number | null;
           catalog_key?: string | null;
+          organization_id?: string | null;
+          min_quantity?: number | null;
         };
+        // Column-level grants (migration 019): quantity changes only through the stock functions
         Update: {
           name?: string;
           category?: string;
           manufacturer?: string | null;
           concentration?: number | null;
           unit?: string;
-          quantity?: number | null;
           expiration_date?: string | null;
           notes?: string | null;
           is_active?: boolean;
@@ -67,6 +72,7 @@ export interface Database {
           price_unit?: string | null;
           package_quantity?: number | null;
           catalog_key?: string | null;
+          min_quantity?: number | null;
           deleted_at?: string | null;
         };
         Relationships: [];
@@ -129,6 +135,10 @@ export interface Database {
           notes: string | null;
           created_at: string;
           idempotency_key: string | null;
+          /** Migration 019: where it was applied and whose cost it was */
+          pool_id: string | null;
+          organization_id: string | null;
+          company_stock: boolean;
         };
         Insert: {
           id?: string;
@@ -678,6 +688,170 @@ export interface Database {
         };
         Relationships: [];
       };
+      // Migration 019 — ERP
+      inventory_lots: {
+        Row: {
+          id: string;
+          product_id: string;
+          lot_code: string | null;
+          expires_at: string | null;
+          unit: string;
+          initial_quantity: number;
+          quantity: number;
+          unit_cost: number | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: { lot_code?: string | null; expires_at?: string | null };
+        Relationships: [];
+      };
+      inventory_movements: {
+        Row: {
+          id: string;
+          product_id: string;
+          lot_id: string;
+          kind: "in" | "out" | "adjust";
+          quantity: number;
+          unit: string;
+          reason: string | null;
+          application_id: string | null;
+          idempotency_key: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: Record<never, never>;
+        Relationships: [];
+      };
+      service_contracts: {
+        Row: {
+          id: string;
+          organization_id: string;
+          client_id: string;
+          description: string;
+          monthly_price: number;
+          starts_on: string;
+          ends_on: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          /** Filled by the trigger with the client's organization */
+          organization_id?: string;
+          client_id: string;
+          description: string;
+          monthly_price: number;
+          starts_on: string;
+          ends_on?: string | null;
+          created_by: string;
+        };
+        Update: { description?: string; ends_on?: string | null };
+        Relationships: [];
+      };
+      org_cost_settings: {
+        Row: {
+          organization_id: string;
+          labor_cost_per_hour: number | null;
+          visit_fixed_cost: number | null;
+          updated_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          labor_cost_per_hour?: number | null;
+          visit_fixed_cost?: number | null;
+        };
+        Update: {
+          labor_cost_per_hour?: number | null;
+          visit_fixed_cost?: number | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      visit_financials: {
+        Row: {
+          visit_id: string;
+          organization_id: string;
+          client_id: string | null;
+          price: number | null;
+          labor_cost_per_hour: number | null;
+          fixed_cost: number | null;
+          other_cost: number;
+          notes: string | null;
+          created_at: string;
+        };
+        Insert: {
+          visit_id: string;
+          /** Filled by the trigger with the visit's organization and client */
+          organization_id?: string;
+          price?: number | null;
+          labor_cost_per_hour?: number | null;
+          fixed_cost?: number | null;
+          other_cost?: number;
+          notes?: string | null;
+        };
+        Update: {
+          price?: number | null;
+          labor_cost_per_hour?: number | null;
+          fixed_cost?: number | null;
+          other_cost?: number;
+          notes?: string | null;
+        };
+        Relationships: [];
+      };
+      budgets: {
+        Row: {
+          id: string;
+          organization_id: string;
+          client_id: string;
+          number: number;
+          title: string;
+          status: "draft" | "sent" | "approved" | "rejected" | "done";
+          valid_until: string | null;
+          notes: string | null;
+          discount: number;
+          total: number;
+          sent_at: string | null;
+          decided_at: string | null;
+          completed_at: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        // Written only by save_budget / set_budget_status
+        Insert: never;
+        Update: Record<never, never>;
+        Relationships: [];
+      };
+      budget_items: {
+        Row: {
+          id: string;
+          budget_id: string;
+          position: number;
+          kind: "service" | "product";
+          description: string;
+          quantity: number;
+          unit_price: number;
+          line_total: number;
+        };
+        Insert: never;
+        Update: Record<never, never>;
+        Relationships: [];
+      };
+      audit_log: {
+        Row: {
+          id: string;
+          organization_id: string;
+          actor_id: string | null;
+          table_name: string;
+          row_id: string | null;
+          action: "INSERT" | "UPDATE" | "DELETE";
+          diff: Json;
+          at: string;
+        };
+        Insert: never;
+        Update: Record<never, never>;
+        Relationships: [];
+      };
     };
     Views: {
       // Migration 016 — sum of pump_runtime_logs per equipment (security_invoker)
@@ -768,6 +942,60 @@ export interface Database {
       visit_applications: {
         Args: { p_visit_id: string };
         Returns: { product_name: string; quantity_used: number; unit: string; applied_at: string }[];
+      };
+      // Migration 019
+      add_stock_entry: {
+        Args: {
+          p_product_id: string;
+          p_quantity: number;
+          p_unit: string;
+          p_lot_code: string | null;
+          p_expires_at: string | null;
+          p_total_cost: number | null;
+          p_idempotency_key: string | null;
+        };
+        Returns: string;
+      };
+      adjust_lot: { Args: { p_lot_id: string; p_counted: number; p_reason: string }; Returns: undefined };
+      stop_stock_tracking: { Args: { p_product_id: string }; Returns: undefined };
+      save_budget: {
+        Args: {
+          p_budget_id: string | null;
+          p_client_id: string;
+          p_title: string;
+          p_valid_until: string | null;
+          p_notes: string | null;
+          p_discount: number;
+          p_items: Json;
+        };
+        Returns: string;
+      };
+      set_budget_status: {
+        Args: { p_budget_id: string; p_status: "draft" | "sent" | "approved" | "rejected" | "done" };
+        Returns: undefined;
+      };
+      org_visit_costs: {
+        Args: { p_org_id: string; p_from: string | null; p_to: string | null; p_visit_id?: string | null };
+        Returns: {
+          visit_id: string;
+          pool_id: string;
+          client_id: string | null;
+          technician_id: string | null;
+          check_in_at: string;
+          check_out_at: string;
+          price: number | null;
+          labor_cost_per_hour: number | null;
+          fixed_cost: number | null;
+          other_cost: number;
+          notes: string | null;
+          material_cost: number;
+          material_count: number;
+          material_unpriced: number;
+        }[];
+      };
+      org_loose_applications: {
+        Args: { p_org_id: string; p_from: string; p_to: string };
+        Returns: { client_id: string | null; material_cost: number; material_count: number; material_unpriced: number }[];
       };
       remove_org_member: { Args: { p_org_id: string; p_user_id: string }; Returns: undefined };
     };

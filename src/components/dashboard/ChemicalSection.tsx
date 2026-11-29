@@ -10,7 +10,7 @@ import {
   getDosageRules,
   getLastCyaMeasurement,
   getMeasurements,
-  getProducts,
+  getProductsForPool,
 } from "@/lib/supabase/queries";
 import {
   buildParameters,
@@ -21,25 +21,22 @@ import {
   resolveRanges,
   type CyaEstimate,
 } from "@/lib/chemistry";
+import { isLowStock } from "@/lib/erp";
 import { log } from "@/lib/logger";
 import type { Product, ProductDosageRule, Measurement, PoolType, TreatmentPlanWithSteps } from "@/types";
-
-function isLowStock(p: Product): boolean {
-  if (p.quantity === null || !p.is_active) return false;
-  if (p.unit === "kg" || p.unit === "L") return p.quantity <= 1;
-  return p.quantity <= 500;
-}
 
 interface Props {
   poolId: string;
   poolVolume: number;
   poolName: string;
   poolType: PoolType;
+  /** Organization that owns the pool: a company pool uses the company's stock */
+  organizationId: string | null;
   /** false for read-only members of a shared pool */
   canWrite?: boolean;
 }
 
-export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, canWrite = true }: Props) {
+export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, organizationId, canWrite = true }: Props) {
   let measurements: Measurement[] = [];
   let products: Product[] = [];
   let rules: ProductDosageRule[] = [];
@@ -49,7 +46,7 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, 
   try {
     [measurements, products, rules, plan, lastCya] = await Promise.all([
       getMeasurements(poolId, 1),
-      getProducts(),
+      getProductsForPool(organizationId),
       getDosageRules(),
       getActivePlan(poolId),
       getLastCyaMeasurement(poolId),
@@ -70,7 +67,7 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, 
   const params = latest ? buildParameters(latest, { poolType }) : [];
   const status = latest ? overallStatus(params) : ("unknown" as const);
   const dosages = latest && poolVolume > 0 ? calcDosages(latest, poolVolume, products, rules, { poolType }) : [];
-  const lowStock = products.filter(isLowStock);
+  const lowStock = products.filter((p) => p.is_active && isLowStock(p));
 
   // Informative only — never used in the dosage math
   let cyaEstimate: CyaEstimate | null = null;
@@ -97,7 +94,7 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, 
 
       {lowStock.length > 0 && (
         <Link
-          href="/produtos"
+          href={lowStock[0].organization_id ? "/pro/estoque" : "/produtos"}
           className="glass border border-status-warning/30 rounded-2xl px-4 py-3 flex items-start gap-3 hover:border-status-warning/60 transition-colors"
         >
           <span className="text-base flex-shrink-0 mt-0.5">⚠️</span>

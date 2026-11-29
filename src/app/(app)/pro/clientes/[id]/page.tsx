@@ -107,6 +107,13 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
           )}
         </section>
 
+        {/* Link only: this page is stored offline on the device, money is not */}
+        {ctx.isAdmin && (
+          <Link href={`/pro/financeiro/clientes/${client.id}`} className="glass p-4 text-sm text-ocean-200 hover:bg-white/5">
+            Contratos e orçamentos <span aria-hidden>›</span>
+          </Link>
+        )}
+
         <p className="text-[11px] text-ocean-400/80">
           Para o cliente acompanhar a piscina pelo app, abra a piscina → Compartilhar → “Só leitura”.
         </p>

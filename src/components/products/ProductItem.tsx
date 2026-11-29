@@ -1,8 +1,10 @@
+import Link from "next/link";
 import type { Product, ProductCategory } from "@/types";
 import { ProductFormButton } from "./ProductFormButton";
 import { DeleteProductButton } from "./DeleteProductButton";
 import { ToggleProductButton } from "./ToggleProductButton";
 import { calcStockValue, formatCurrency } from "@/lib/finance";
+import { formatDay, isLowStock, stockValue, type StockLot } from "@/lib/erp";
 import { getCatalogItem } from "@/lib/chemistry/catalog";
 
 const CATEGORY_LABELS: Record<ProductCategory, string> = {
@@ -29,35 +31,44 @@ const CATEGORY_ICONS: Record<ProductCategory, string> = {
   other: "📦",
 };
 
-function getStatus(product: Product): "ok" | "low" | "expired" | "inactive" {
-  if (!product.is_active) return "inactive";
-  if (product.expiration_date) {
-    const today = new Date().toISOString().split("T")[0];
-    if (product.expiration_date < today) return "expired";
-  }
-  if (product.quantity !== null) {
-    const lowThreshold = product.unit === "kg" || product.unit === "L" ? 0.5 : 500;
-    if (product.quantity <= lowThreshold) return "low";
-  }
-  return "ok";
-}
+type ItemStatus = "ok" | "low" | "soon" | "expired" | "inactive";
 
-const STATUS_COLORS = {
+const STATUS_COLORS: Record<ItemStatus, string> = {
   ok: "bg-status-ok/20 text-status-ok",
   low: "bg-status-warning/20 text-status-warning",
+  soon: "bg-status-warning/20 text-status-warning",
   expired: "bg-status-danger/20 text-status-danger",
   inactive: "bg-white/10 text-ocean-400",
 };
 
-const STATUS_LABELS = {
-  ok: "OK",
-  low: "Estoque baixo",
-  expired: "Vencido",
+const STATUS_LABELS: Record<ItemStatus, string> = {
+  ok: "✓ OK",
+  low: "⚠ Estoque baixo",
+  soon: "⏳ Vence em breve",
+  expired: "✖ Vencido",
   inactive: "Inativo",
 };
 
-export function ProductItem({ product }: { product: Product }) {
-  const status = getStatus(product);
+interface Props {
+  product: Product;
+  /** Lots with stock of this product (empty when the stock isn't tracked) */
+  lots: StockLot[];
+  expiry: { expired: boolean; soon: boolean };
+  /** false for technicians looking at the company's stock */
+  canManage?: boolean;
+}
+
+export function ProductItem({ product, lots, expiry, canManage = true }: Props) {
+  const status: ItemStatus = !product.is_active
+    ? "inactive"
+    : expiry.expired
+      ? "expired"
+      : isLowStock(product)
+        ? "low"
+        : expiry.soon
+          ? "soon"
+          : "ok";
+  const value = product.quantity !== null ? (lots.length ? stockValue(product, lots) : calcStockValue(product)) : null;
   const categoryLabel = CATEGORY_LABELS[product.category as ProductCategory] ?? product.category;
   const categoryIcon = CATEGORY_ICONS[product.category as ProductCategory] ?? "📦";
 
@@ -98,27 +109,27 @@ export function ProductItem({ product }: { product: Product }) {
           )}
         </div>
 
-        {product.expiration_date && (
-          <p className="text-xs text-ocean-400/60 mt-0.5">
-            Validade: {new Date(product.expiration_date + "T00:00:00").toLocaleDateString("pt-BR")}
-          </p>
+        {product.quantity === null && product.expiration_date && (
+          <p className="text-xs text-ocean-400 mt-0.5">Validade: {formatDay(product.expiration_date)}</p>
         )}
-        {(() => {
-          const stockValue = calcStockValue(product);
-          return stockValue !== null ? (
-            <p className="text-xs text-ocean-300/80 mt-0.5">
-              Valor em estoque: {formatCurrency(stockValue)}
-            </p>
-          ) : null;
-        })()}
+        {value !== null && (
+          <p className="text-xs text-ocean-300/80 mt-0.5">Valor em estoque: {formatCurrency(value)}</p>
+        )}
+        <Link
+          href={`/produtos/${product.id}`}
+          className="inline-block mt-1 py-1 text-xs text-ocean-200 underline"
+        >
+          Estoque{lots.length > 1 ? ` (${lots.length} lotes)` : ""}
+          {" "}<span className="sr-only">de {product.name}</span>
+        </Link>
       </div>
 
       {/* Actions */}
-      <div className="flex items-center gap-1 flex-shrink-0">
+      {canManage && <div className="flex items-center gap-1 flex-shrink-0">
         <ToggleProductButton productId={product.id} isActive={product.is_active} />
         <ProductFormButton product={product} />
         <DeleteProductButton productId={product.id} productName={product.name} />
-      </div>
+      </div>}
     </div>
   );
 }

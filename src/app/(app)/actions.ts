@@ -32,7 +32,8 @@ export async function confirmProductApplication(
   }
   revalidatePath("/");
   revalidatePath("/insights");
-  revalidatePath("/produtos");
+  revalidatePath("/produtos", "layout");
+  revalidatePath("/pro", "layout");
   return { id: result.id };
 }
 

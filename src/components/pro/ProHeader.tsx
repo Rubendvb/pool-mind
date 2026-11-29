@@ -18,7 +18,7 @@ export function ProHeader({ ctx, title, action }: { ctx: ProContext; title: stri
         }
         action={action}
       />
-      <ProNav />
+      <ProNav isAdmin={ctx.isAdmin} />
     </>
   );
 }

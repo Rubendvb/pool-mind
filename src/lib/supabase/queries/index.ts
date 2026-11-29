@@ -2,7 +2,33 @@
 // Functions use React cache() for per-request deduplication.
 export { getPool, getPools, ACTIVE_POOL_COOKIE } from "./pools";
 export { getMeasurements, getPhotoUrls } from "./measurements";
-export { getProducts, getDosageRules, getApplications } from "./products";
+export {
+  getApplications,
+  getCompanyProducts,
+  getDosageRules,
+  getProduct,
+  getProducts,
+  getProductsForPool,
+  getVisibleProducts,
+} from "./products";
+export {
+  getAuditLog,
+  getBudget,
+  getBudgets,
+  getCompletedBudgets,
+  getContracts,
+  getCostSettings,
+  getLooseCosts,
+  getOpenLots,
+  getProductLots,
+  getStockMovements,
+  getVisitCost,
+  getVisitCosts,
+  type Budget,
+  type BudgetItem,
+  type CostSettings,
+  type StockMovement,
+} from "./erp";
 export { getTasks } from "./tasks";
 export { getActivePlan, getCarryOverSteps, getPlan, getPlanHistory, getCyaApplications, getLastCyaMeasurement } from "./treatment";
 export { getEquipment, getEquipmentLogs, type EquipmentLogs } from "./equipment";
