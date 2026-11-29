@@ -1,9 +1,12 @@
-import Link from "next/link";
+import { PoolLocationButton } from "@/components/pools/PoolLocationButton";
 import { HEAVY_RAIN_MM, HIGH_UV, HOT_DAY_C, weatherAlerts, type ForecastDay } from "@/lib/intelligence";
 import { fetchForecast } from "@/lib/weather/openMeteo";
 import { getTodayBrazil } from "@/lib/utils/date";
 
 interface Props {
+  poolId: string;
+  /** Managers change the place right from the card */
+  canEdit: boolean;
   latitude: number;
   longitude: number;
   label: string;
@@ -29,22 +32,35 @@ function dayText(d: ForecastDay): string {
 }
 
 /** Forecast and reminders to measure (Fase 15). It never changes a dose. */
-export async function WeatherCard({ latitude, longitude, label }: Props) {
+export async function WeatherCard({ poolId, canEdit, latitude, longitude, label }: Props) {
   const today = getTodayBrazil();
   // A cached answer may still bring yesterday
   const days = ((await fetchForecast(latitude, longitude)) ?? []).filter((d) => d.date >= today);
+  const editButton = canEdit && (
+    <PoolLocationButton poolId={poolId} current={label} className="py-1 text-xs text-ocean-200 underline flex-shrink-0">
+      Alterar local
+    </PoolLocationButton>
+  );
   if (days.length === 0) {
     return (
-      <p className="glass p-3 text-xs text-ocean-300">
-        <span aria-hidden>🌤️ </span>Previsão do tempo indisponível agora ({label}). Recarregue a página mais tarde.
-      </p>
+      <div className="glass p-3 flex items-start justify-between gap-3">
+        <p className="py-1 text-xs text-ocean-300">
+          <span aria-hidden>🌤️ </span>Previsão do tempo indisponível agora ({label}). Recarregue a página mais tarde.
+        </p>
+        {editButton}
+      </div>
     );
   }
   const alerts = weatherAlerts(days, today);
 
   return (
     <section className="glass p-4 flex flex-col gap-2">
-      <h2 className="text-xs font-semibold text-ocean-400 uppercase tracking-wider">Clima · {label}</h2>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="py-1 min-w-0 break-words text-xs font-semibold text-ocean-400 uppercase tracking-wider">
+          Clima · {label}
+        </h2>
+        {editButton}
+      </div>
       {alerts.map((a) => (
         <p key={a.kind} className="text-xs text-status-warning">
           <span aria-hidden>{ICONS[a.kind]} </span>
@@ -82,12 +98,13 @@ export function WeatherSetup({ poolId, available }: { poolId: string; available:
     );
   }
   return (
-    <Link
-      href={`/piscinas/${poolId}#clima`}
-      className="glass p-3 flex items-center justify-between text-sm hover:bg-white/5 transition-colors"
+    <PoolLocationButton
+      poolId={poolId}
+      current={null}
+      className="glass p-3 w-full flex items-center justify-between text-left text-sm hover:bg-white/5 transition-colors"
     >
       <span className="text-white"><span aria-hidden>🌤️ </span>Informe o local da piscina para ver o clima</span>
       <span className="text-ocean-400" aria-hidden>›</span>
-    </Link>
+    </PoolLocationButton>
   );
 }

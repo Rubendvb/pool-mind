@@ -7,7 +7,18 @@ import { getDeviceLocation } from "@/lib/geolocation-client";
 import type { City } from "@/lib/intelligence";
 
 /** Place of the pool (city or the device's position), for the weather alerts. Managers only (checked on the server too) */
-export function PoolLocationForm({ poolId, current }: { poolId: string; current: string | null }) {
+export function PoolLocationForm({
+  poolId,
+  current,
+  inModal = false,
+  onSaved,
+}: {
+  poolId: string;
+  current: string | null;
+  /** The modal already has the card and the title */
+  inModal?: boolean;
+  onSaved?: () => void;
+}) {
   const id = useId();
   const { toast } = useToast();
   const [pending, setPending] = useState(false);
@@ -52,6 +63,7 @@ export function PoolLocationForm({ poolId, current }: { poolId: string; current:
       if (result) return result;
       setCities(null);
       toast(city ? "Local salvo" : "Local removido");
+      onSaved?.();
     });
 
   async function locate() {
@@ -66,9 +78,9 @@ export function PoolLocationForm({ poolId, current }: { poolId: string; current:
   }
 
   return (
-    <section id="clima" className="glass p-4 flex flex-col gap-3 scroll-mt-4">
+    <section className={inModal ? "flex flex-col gap-3" : "glass p-4 flex flex-col gap-3"}>
       <div>
-        <h2 className="text-sm font-semibold text-white">Alertas do clima</h2>
+        {!inModal && <h2 className="text-sm font-semibold text-white">Alertas do clima</h2>}
         <p className="text-xs text-ocean-400 mt-1">
           Com o local da piscina, o painel avisa sobre calor, sol forte e chuva. Guardamos só a posição aproximada (cerca de
           1 km), nunca o endereço. Ela e o nome buscado vão para o serviço Open-Meteo.

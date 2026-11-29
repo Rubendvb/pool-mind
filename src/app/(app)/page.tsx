@@ -50,7 +50,13 @@ export default async function DashboardPage() {
         {canManage(access) && <VolumeEditor poolId={pool.id} volume={pool.volume} />}
         {pool.latitude != null && pool.longitude != null ? (
           <Suspense fallback={<Skeleton className="h-28" />}>
-            <WeatherCard latitude={pool.latitude} longitude={pool.longitude} label={pool.location_label ?? "sua região"} />
+            <WeatherCard
+              poolId={pool.id}
+              canEdit={canManage(access)}
+              latitude={pool.latitude}
+              longitude={pool.longitude}
+              label={pool.location_label ?? "sua região"}
+            />
           </Suspense>
         ) : (
           canManage(access) && <WeatherSetup poolId={pool.id} available={pool.latitude !== undefined} />

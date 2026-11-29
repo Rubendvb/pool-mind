@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { PoolLocationButton } from "../PoolLocationButton";
 import { PoolLocationForm } from "../PoolLocationForm";
 
 const actions = vi.hoisted(() => ({ searchCities: vi.fn(), setPoolLocation: vi.fn() }));
@@ -76,5 +77,55 @@ describe("PoolLocationForm: localização do aparelho", () => {
     expect(actions.searchCities).toHaveBeenCalledWith("Campinas");
     await act(async () => late(position()));
     expect(actions.setPoolLocation).not.toHaveBeenCalled();
+  });
+});
+
+describe("trocar um local já salvo", () => {
+  const city = (label: string) => ({ label, latitude: 1, longitude: 2 });
+  const searchAndPick = async (name: string) => {
+    await userEvent.clear(screen.getByRole("searchbox"));
+    await userEvent.type(screen.getByRole("searchbox"), name);
+    await userEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    await userEvent.click(await screen.findByRole("button", { name }));
+  };
+  beforeEach(() => {
+    actions.searchCities.mockImplementation(async (name: string) => ({ cities: [city(name)] }));
+    getCurrentPosition.mockImplementation((ok) => ok(position()));
+  });
+
+  it("salva uma cidade, troca por outra e depois usa o aparelho", async () => {
+    const { rerender } = render(<PoolLocationForm poolId="p" current={null} />);
+    for (const name of ["Campinas", "Santos"]) {
+      await searchAndPick(name);
+      rerender(<PoolLocationForm poolId="p" current={name} />);
+    }
+    await locate();
+    expect(actions.setPoolLocation.mock.calls.map((c) => c[1].label)).toEqual([
+      "Campinas", "Santos", "Local marcado pelo aparelho",
+    ]);
+  });
+
+  it("no card: abre fora dele, salva e fecha; com erro, continua aberto", async () => {
+    render(
+      <div data-testid="card">
+        <PoolLocationButton poolId="p" current="Campinas" className="">Alterar local</PoolLocationButton>
+      </div>
+    );
+    const open = () => userEvent.click(screen.getByRole("button", { name: "Alterar local" }));
+
+    await open();
+    expect(screen.getByTestId("card").contains(screen.getByRole("dialog"))).toBe(false);
+    actions.setPoolLocation.mockResolvedValueOnce({ error: "Falhou" });
+    await locate();
+    expect((await screen.findByRole("alert")).textContent).toContain("Falhou");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    await searchAndPick("Santos");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: /Remover/ }));
+    expect(actions.setPoolLocation).toHaveBeenLastCalledWith("p", null);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
