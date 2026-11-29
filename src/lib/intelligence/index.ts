@@ -5,6 +5,7 @@ export { depletionText, forecastAll, forecastDepletion, type ConsumptionRow, typ
 export {
   parseCities,
   parseForecast,
+  parsePlaceName,
   roundCoordinate,
   weatherAlerts,
   type City,

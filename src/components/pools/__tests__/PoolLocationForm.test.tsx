@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PoolLocationButton } from "../PoolLocationButton";
 import { PoolLocationForm } from "../PoolLocationForm";
@@ -13,11 +13,16 @@ type Success = (p: { coords: { latitude: number; longitude: number; accuracy: nu
 type Failure = (e: { code: number }) => void;
 const getCurrentPosition = vi.fn<(ok: Success, fail: Failure, options: PositionOptions) => void>();
 
+const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+const CAMPINAS = { city: "Campinas", locality: "Centro", principalSubdivision: "São Paulo", countryCode: "BR" };
+
 const position = (accuracy = 30) => ({ coords: { latitude: -22.905561, longitude: -47.060834, accuracy } });
 const locate = () => userEvent.click(screen.getByRole("button", { name: "Usar a localização do aparelho" }));
 
 beforeEach(() => {
   vi.stubGlobal("isSecureContext", true);
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockImplementation(async () => new Response(JSON.stringify(CAMPINAS)));
   Object.defineProperty(navigator, "geolocation", { value: { getCurrentPosition }, configurable: true });
   actions.setPoolLocation.mockResolvedValue(undefined);
   actions.searchCities.mockResolvedValue({ cities: [] });
@@ -29,14 +34,34 @@ afterEach(() => {
 });
 
 describe("PoolLocationForm: localização do aparelho", () => {
-  it("só pede a localização no clique e envia a posição já arredondada", async () => {
+  it("só pede a localização no clique e salva o nome do lugar, e só a posição arredondada sai do aparelho", async () => {
     getCurrentPosition.mockImplementation((ok) => ok(position()));
     render(<PoolLocationForm poolId="p" current={null} />);
     expect(getCurrentPosition).not.toHaveBeenCalled();
     await locate();
     expect(actions.setPoolLocation.mock.calls).toEqual([
-      ["p", { label: "Local marcado pelo aparelho", latitude: -22.91, longitude: -47.06 }],
+      ["p", { label: "Campinas, São Paulo, BR", latitude: -22.91, longitude: -47.06 }],
     ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const params = new URL(fetchMock.mock.calls[0][0]).searchParams;
+    expect(Object.fromEntries(params)).toEqual({ latitude: "-22.91", longitude: "-47.06", localityLanguage: "pt" });
+  });
+
+  it.each([
+    ["sem conexão", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["erro HTTP", async () => new Response(JSON.stringify(CAMPINAS), { status: 402 })],
+    ["resposta inválida", async () => new Response("<html>")],
+    ["lugar sem nome", async () => new Response(JSON.stringify({ city: "", locality: "" }))],
+  ])("nome indisponível (%s): salva mesmo assim, com o texto padrão", async (_case, respond) => {
+    fetchMock.mockImplementation(respond);
+    getCurrentPosition.mockImplementation((ok) => ok(position()));
+    render(<PoolLocationForm poolId="p" current={null} />);
+    await locate();
+    await waitFor(() =>
+      expect(actions.setPoolLocation.mock.calls).toEqual([
+        ["p", { label: "Local marcado pelo aparelho", latitude: -22.91, longitude: -47.06 }],
+      ])
+    );
   });
 
   it.each([
@@ -56,6 +81,7 @@ describe("PoolLocationForm: localização do aparelho", () => {
     render(<PoolLocationForm poolId="p" current={null} />);
     await locate();
     expect((await screen.findByRole("alert")).textContent).toContain("imprecisa");
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(actions.setPoolLocation).not.toHaveBeenCalled();
   });
 
@@ -101,7 +127,7 @@ describe("trocar um local já salvo", () => {
     }
     await locate();
     expect(actions.setPoolLocation.mock.calls.map((c) => c[1].label)).toEqual([
-      "Campinas", "Santos", "Local marcado pelo aparelho",
+      "Campinas", "Santos", "Campinas, São Paulo, BR",
     ]);
   });
 

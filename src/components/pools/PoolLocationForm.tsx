@@ -83,7 +83,8 @@ export function PoolLocationForm({
         {!inModal && <h2 className="text-sm font-semibold text-white">Alertas do clima</h2>}
         <p className="text-xs text-ocean-400 mt-1">
           Com o local da piscina, o painel avisa sobre calor, sol forte e chuva. Guardamos só a posição aproximada (cerca de
-          1 km), nunca o endereço. Ela e o nome buscado vão para o serviço Open-Meteo.
+          1 km), nunca o endereço. Ela e o nome buscado vão para o serviço Open-Meteo. Ao usar a localização do aparelho, a
+          posição aproximada também vai para o serviço BigDataCloud, que informa o nome do lugar.
         </p>
       </div>
 
@@ -159,7 +160,8 @@ export function PoolLocationForm({
         Busca por{" "}
         <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" className="underline">Open-Meteo</a>, com
         dados de localização do{" "}
-        <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer" className="underline">GeoNames</a>.
+        <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer" className="underline">GeoNames</a>. Nome do local do aparelho por{" "}
+        <a href="https://www.bigdatacloud.com/" target="_blank" rel="noopener noreferrer" className="underline">BigDataCloud</a>.
       </p>
     </section>
   );

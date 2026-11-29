@@ -1,6 +1,6 @@
-import { roundCoordinate, type City } from "@/lib/intelligence";
+import { parsePlaceName, roundCoordinate, type City } from "@/lib/intelligence";
 
-/** Saved as the label: there is no reverse geocoding (it would need the position) */
+/** Saved as the label only when the place's name can't be found */
 export const DEVICE_LOCATION_LABEL = "Local marcado pelo aparelho";
 
 /** Beyond this (e.g. a computer located by its IP) it could be another city's weather */
@@ -8,13 +8,38 @@ export const MAX_ACCURACY_M = 10_000;
 
 const TIMEOUT_MS = 15_000;
 
+// Free, keyless API. Its fair use policy only allows this exact use: called by the
+// browser (never by the server) with the position the device has just given (never a
+// saved one). https://www.bigdatacloud.com/docs/article/fair-use-policy-for-free-client-side-reverse-geocoding-api
+const PLACE_NAME_URL = "https://api.bigdatacloud.net/data/reverse-geocode-client";
+const PLACE_NAME_TIMEOUT_MS = 4000;
+
+/** Name of the place; null = unavailable (the position is still worth saving) */
+async function fetchPlaceName(latitude: number, longitude: number): Promise<string | null> {
+  try {
+    const params = new URLSearchParams({
+      latitude: String(latitude),
+      longitude: String(longitude),
+      localityLanguage: "pt",
+    });
+    const res = await fetch(`${PLACE_NAME_URL}?${params}`, {
+      signal: AbortSignal.timeout(PLACE_NAME_TIMEOUT_MS),
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+    });
+    return res.ok ? parsePlaceName(await res.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
 // GeolocationPositionError codes
 const PERMISSION_DENIED = 1;
 const TIMEOUT = 3;
 
 /**
- * One approximate reading of the device's position, rounded to ~1 km here: the
- * exact one never leaves the device. Call it only from a click (it asks for
+ * One approximate reading of the device's position, rounded to ~1 km here (the
+ * exact one never leaves the device), with the name of the place. Call it only from a click (it asks for
  * permission). It may never resolve if the person ignores the prompt.
  */
 export function getDeviceLocation(): Promise<City | { error: string }> {
@@ -27,16 +52,15 @@ export function getDeviceLocation(): Promise<City | { error: string }> {
   }
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
+      async ({ coords }) => {
         if (coords.accuracy > MAX_ACCURACY_M) {
           resolve({ error: "A localização deste aparelho está imprecisa demais. Busque a cidade pelo nome." });
           return;
         }
-        resolve({
-          label: DEVICE_LOCATION_LABEL,
-          latitude: roundCoordinate(coords.latitude),
-          longitude: roundCoordinate(coords.longitude),
-        });
+        const latitude = roundCoordinate(coords.latitude);
+        const longitude = roundCoordinate(coords.longitude);
+        const label = (await fetchPlaceName(latitude, longitude)) ?? DEVICE_LOCATION_LABEL;
+        resolve({ label, latitude, longitude });
       },
       ({ code }) =>
         resolve({

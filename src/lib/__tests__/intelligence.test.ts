@@ -9,6 +9,7 @@ import {
   forecastDepletion,
   parseCities,
   parseForecast,
+  parsePlaceName,
   trendValueAt,
   weatherAlerts,
   type ForecastDay,
@@ -135,6 +136,16 @@ describe("clima", () => {
     ).toEqual([{ label: "Campinas, São Paulo, BR", latitude: -22.91, longitude: -47.06 }]);
     expect(parseCities({ generationtime_ms: 1 })).toEqual([]);
     expect(parseCities("x")).toBeNull();
+  });
+
+  it("nome do lugar: cidade, ou a localidade quando não há cidade", () => {
+    const place = { city: "Campinas", locality: "Centro", principalSubdivision: "São Paulo", countryCode: "BR" };
+    expect(parsePlaceName(place)).toBe("Campinas, São Paulo, BR");
+    expect(parsePlaceName({ ...place, city: "" })).toBe("Centro, São Paulo, BR");
+    expect(parsePlaceName({ city: "Campinas", principalSubdivision: null })).toBe("Campinas");
+    expect(parsePlaceName({ ...place, city: " ", locality: "" })).toBeNull();
+    expect(parsePlaceName({ ...place, city: "x".repeat(200) })).toHaveLength(120);
+    expect(parsePlaceName("x")).toBeNull();
   });
 
   it("schemas da cidade; a cidade fica fora do formulário da piscina", () => {

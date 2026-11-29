@@ -93,12 +93,30 @@ const geocodingSchema = z.object({
     .optional(),
 });
 
+const placeLabel = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(", ").slice(0, 120);
+
 export function parseCities(body: unknown): City[] | null {
   const result = geocodingSchema.safeParse(body);
   if (!result.success) return null;
   return (result.data.results ?? []).map((r) => ({
-    label: [r.name, r.admin1, r.country_code].filter(Boolean).join(", ").slice(0, 120),
+    label: placeLabel(r.name, r.admin1, r.country_code),
     latitude: roundCoordinate(r.latitude),
     longitude: roundCoordinate(r.longitude),
   }));
+}
+
+const placeSchema = z.object({
+  city: z.string().trim().nullish(),
+  locality: z.string().trim().nullish(),
+  principalSubdivision: z.string().trim().nullish(),
+  countryCode: z.string().trim().nullish(),
+});
+
+/** "Campinas, São Paulo, BR" from BigDataCloud's answer; null = no city there */
+export function parsePlaceName(body: unknown): string | null {
+  const result = placeSchema.safeParse(body);
+  if (!result.success) return null;
+  const { city, locality, principalSubdivision, countryCode } = result.data;
+  const name = city || locality;
+  return name ? placeLabel(name, principalSubdivision, countryCode) : null;
 }
