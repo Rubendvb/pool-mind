@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { HEAVY_RAIN_MM, HIGH_UV, HOT_DAY_C, weatherAlerts, type ForecastDay } from "@/lib/intelligence";
 import { fetchForecast } from "@/lib/weather/openMeteo";
 import { getTodayBrazil } from "@/lib/utils/date";
@@ -32,12 +33,18 @@ export async function WeatherCard({ latitude, longitude, label }: Props) {
   const today = getTodayBrazil();
   // A cached answer may still bring yesterday
   const days = ((await fetchForecast(latitude, longitude)) ?? []).filter((d) => d.date >= today);
-  if (days.length === 0) return null;
+  if (days.length === 0) {
+    return (
+      <p className="glass p-3 text-xs text-ocean-300">
+        <span aria-hidden>🌤️ </span>Previsão do tempo indisponível agora ({label}). Recarregue a página mais tarde.
+      </p>
+    );
+  }
   const alerts = weatherAlerts(days, today);
 
   return (
     <section className="glass p-4 flex flex-col gap-2">
-      <h2 className="text-xs font-semibold text-ocean-400 uppercase tracking-wider">Clima em {label}</h2>
+      <h2 className="text-xs font-semibold text-ocean-400 uppercase tracking-wider">Clima · {label}</h2>
       {alerts.map((a) => (
         <p key={a.kind} className="text-xs text-status-warning">
           <span aria-hidden>{ICONS[a.kind]} </span>
@@ -59,5 +66,28 @@ export async function WeatherCard({ latitude, longitude, label }: Props) {
         (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY 4.0</a>).
       </p>
     </section>
+  );
+}
+
+/**
+ * Shown to managers while the pool has no city, so a missing forecast is never a
+ * mystery. `available` is false when the columns don't exist (migration 020).
+ */
+export function WeatherSetup({ poolId, available }: { poolId: string; available: boolean }) {
+  if (!available) {
+    return (
+      <p className="glass p-3 text-xs text-status-warning">
+        <span aria-hidden>⚠ </span>Clima indisponível: falta aplicar a migration 020 no banco.
+      </p>
+    );
+  }
+  return (
+    <Link
+      href={`/piscinas/${poolId}#clima`}
+      className="glass p-3 flex items-center justify-between text-sm hover:bg-white/5 transition-colors"
+    >
+      <span className="text-white"><span aria-hidden>🌤️ </span>Informe o local da piscina para ver o clima</span>
+      <span className="text-ocean-400" aria-hidden>›</span>
+    </Link>
   );
 }

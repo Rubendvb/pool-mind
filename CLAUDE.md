@@ -253,7 +253,7 @@ Fase 14 ✅ concluída (requer aplicar a migration `019_erp.sql` junto com o dep
 Fase 15 ✅ concluída (requer aplicar a migration `020_intelligence.sql`):
 - Domínio puro em `src/lib/intelligence/` (`trend`, `depletion`, `weather`; limites em `references.ts`, **referência — validar**). Nada aqui muda uma dose
 - **IA adiada para o futuro (decisão do usuário, 2026-11-29):** explicação do resultado e leitura da foto da fita. Não implementar sem pedido; quando entrar, a IA nunca calcula e os números vêm do motor
-- Clima: `src/lib/weather/openMeteo.ts` (API gratuita = uso **não comercial**), `WeatherCard`, cidade em `/piscinas/[id]` (`searchCities`/`setPoolLocation`). Manter os créditos na tela
+- Clima: `src/lib/weather/openMeteo.ts` (API gratuita = uso **não comercial**), `WeatherCard`, local em `/piscinas/[id]`: cidade (`searchCities`) ou aparelho (`getDeviceLocation`, só no clique, arredondado antes de enviar), salvo por `setPoolLocation`. Manter os créditos na tela
 - Previsão de estoque: `getConsumption()` + `forecastAll` em `/insights`, `/produtos`, `/produtos/[id]` e `/pro/estoque`. Tendências em `/insights`
 - Decisões e limites: `docs/LEVANTAMENTO_MELHORIAS.md` §12.4
 

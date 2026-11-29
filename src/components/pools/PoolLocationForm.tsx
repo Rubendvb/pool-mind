@@ -1,20 +1,28 @@
 "use client";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { searchCities, setPoolLocation } from "@/app/(app)/piscinas/actions";
 import { inputClass, labelClass, primaryButton, secondaryButton } from "@/components/pro/styles";
 import { useToast } from "@/components/ui/Toast";
+import { getDeviceLocation } from "@/lib/geolocation-client";
 import type { City } from "@/lib/intelligence";
 
-/** City of the pool, for the weather alerts. Managers only (checked on the server too) */
+/** Place of the pool (city or the device's position), for the weather alerts. Managers only (checked on the server too) */
 export function PoolLocationForm({ poolId, current }: { poolId: string; current: string | null }) {
   const id = useId();
   const { toast } = useToast();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cities, setCities] = useState<City[] | null>(null);
+  // Separate from `pending`: an ignored permission prompt must not block the search
+  const [locating, setLocating] = useState(false);
+  // Any other action (or leaving the page) makes a late position be ignored
+  const locationRequest = useRef(0);
+  useEffect(() => () => { locationRequest.current++; }, []);
 
   async function run(task: () => Promise<{ error: string } | void>) {
     if (pending) return;
+    locationRequest.current++;
+    setLocating(false);
     setPending(true);
     setError(null);
     try {
@@ -43,16 +51,27 @@ export function PoolLocationForm({ poolId, current }: { poolId: string; current:
       const result = await setPoolLocation(poolId, city);
       if (result) return result;
       setCities(null);
-      toast(city ? "Cidade salva" : "Cidade removida");
+      toast(city ? "Local salvo" : "Local removido");
     });
 
+  async function locate() {
+    const request = ++locationRequest.current;
+    setLocating(true);
+    setError(null);
+    const result = await getDeviceLocation();
+    if (request !== locationRequest.current) return;
+    setLocating(false);
+    if ("error" in result) setError(result.error);
+    else await save(result);
+  }
+
   return (
-    <section className="glass p-4 flex flex-col gap-3">
+    <section id="clima" className="glass p-4 flex flex-col gap-3 scroll-mt-4">
       <div>
         <h2 className="text-sm font-semibold text-white">Alertas do clima</h2>
         <p className="text-xs text-ocean-400 mt-1">
-          Com a cidade, o painel avisa sobre calor, sol forte e chuva. Só a cidade é usada, nunca o endereço: a busca e a
-          posição aproximada (cerca de 1 km) vão para o serviço Open-Meteo.
+          Com o local da piscina, o painel avisa sobre calor, sol forte e chuva. Guardamos só a posição aproximada (cerca de
+          1 km), nunca o endereço. Ela e o nome buscado vão para o serviço Open-Meteo.
         </p>
       </div>
 
@@ -60,14 +79,31 @@ export function PoolLocationForm({ poolId, current }: { poolId: string; current:
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm text-white min-w-0 break-words"><span aria-hidden>📍 </span>{current}</p>
           <button type="button" disabled={pending} onClick={() => save(null)} className={secondaryButton}>
-            Remover <span className="sr-only">a cidade {current}</span>
+            Remover <span className="sr-only">o local {current}</span>
           </button>
         </div>
       )}
 
+      <div className="flex flex-col gap-2">
+        <p id={`${id}-device`} className="text-xs text-ocean-400">
+          Está na piscina agora? O aparelho marca o local uma única vez, sem acompanhar você. Quem tem acesso à piscina usa a
+          mesma previsão.
+        </p>
+        <button
+          type="button"
+          onClick={locate}
+          disabled={pending || locating}
+          aria-busy={locating}
+          aria-describedby={`${id}-device`}
+          className={secondaryButton}
+        >
+          <span aria-hidden>📍 </span>{locating ? "Localizando…" : "Usar a localização do aparelho"}
+        </button>
+      </div>
+
       <search>
         <form onSubmit={search} className="flex flex-col gap-2">
-          <label htmlFor={id} className={labelClass}>{current ? "Trocar a cidade" : "Cidade da piscina"}</label>
+          <label htmlFor={id} className={labelClass}>{current ? "Ou troque pelo nome da cidade" : "Ou busque a cidade da piscina"}</label>
           <div className="flex gap-2">
             <input
               id={id}
