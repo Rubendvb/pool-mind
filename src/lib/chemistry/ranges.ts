@@ -5,7 +5,7 @@ import type { PoolType } from "@/types";
 // for free chlorine, by the stabiliser (CYA) level. Each range carries its source
 // and version so recommendations can be traced back.
 
-export const RANGES_VERSION = "2026.11-ref";
+export const RANGES_VERSION = "2026.12-ref";
 export const RANGES_SOURCE = "Referência de literatura técnica de tratamento de piscinas — validar";
 
 export interface Range {
@@ -22,6 +22,8 @@ export interface ResolvedRanges {
   hardness: Range;
   /** CYA: ok within range, warning up to warnMax, danger above */
   cya: Range & { warnMax: number };
+  /** Langelier index: balanced within [min, max], corrosive below, scaling above */
+  lsi: Range;
   /** Targets used when correcting (middle of the range unless noted) */
   targets: { ph: number; alkalinity: number };
   version: string;
@@ -55,6 +57,7 @@ export function resolveRanges({
     combinedChlorine: { okMax: 0.2, warnMax: 0.5 },
     hardness,
     cya: { min: 30, max: 50, warnMax: 80 },
+    lsi: { min: -0.3, max: 0.3 },
     targets: { ph: 7.4, alkalinity: 100 },
     version: RANGES_VERSION,
     source: RANGES_SOURCE,

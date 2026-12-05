@@ -6,7 +6,7 @@ const inputClass =
 const FIELDS = [
   { name: "total_chlorine", label: "Cloro total (mg/L)", min: "0", max: "20", step: "0.1", placeholder: "Ex: 1.8" },
   { name: "cya", label: "Estabilizante — CYA (ppm)", min: "0", max: "500", step: "1", placeholder: "30 – 50" },
-  { name: "temperature", label: "Temperatura (°C)", min: "-5", max: "50", step: "0.5", placeholder: "Ex: 27" },
+  { name: "temperature", label: "Temperatura da água (°C)", min: "-5", max: "50", step: "0.5", placeholder: "Ex: 27" },
 ] as const;
 
 /**

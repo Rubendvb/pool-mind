@@ -193,7 +193,7 @@ _Tornar o app preditivo e contextual._
 
 - [x] **Linha de tendência no gráfico** (Fase 15) — regressão linear simples indicando se parâmetro está subindo ou descendo
 - [x] **Previsão de esgotamento** (Fase 15) — "Com base no consumo médio, seu cloro acaba em ~X dias"
-- [ ] **Índice de Saturação de Langelier (ISL)** — cálculo avançado de equilíbrio (pH + alcalinidade + dureza + temperatura + TDS); ISL ideal: −0.3 a +0.3
+- [x] **Índice de Saturação de Langelier (ISL)** — feito em 2026-12-05 (ver "O que falta"); cálculo avançado de equilíbrio (pH + alcalinidade + dureza + temperatura + TDS); ISL ideal: −0.3 a +0.3
 
 #### Contexto externo
 
@@ -252,7 +252,7 @@ _Fases 1–15 e a modernização do front-end concluídas. Uso atual: pessoal. D
 ### Uso pessoal (em ordem)
 
 - [x] **Tarefas por piscina** (migration 021) — tarefa ligada à piscina ativa ou pessoal ("Sem piscina", aparece em todas); membros da piscina veem, quem edita a piscina altera; tarefas de equipamento vão para a piscina do equipamento. O push diário continua contando só as tarefas que a pessoa criou
-- [ ] **Índice de Saturação de Langelier** — mostra se a água corrói ou incrusta (pH, alcalinidade, dureza, temperatura). Sem dureza ou temperatura, mostra "incompleto", sem inventar valor; não muda dose
+- [x] **Índice de Saturação de Langelier** (`src/lib/chemistry/lsi.ts`, card no Início) — mostra se a água corrói ou incrusta (pH, alcalinidade de carbonato, dureza cálcica, temperatura da água). Sem dureza ou temperatura, pede a medição, sem inventar valor; TDS assumido em 1000 mg/L (muda o índice em menos de 0,1); faixa −0,3 a +0,3 (referência — validar); não muda dose
 - [ ] **Push dos alertas de clima** — hoje o aviso de calor ou chuva só aparece na tela
 - [ ] **Histórico longo** — paginação das medições e média diária no gráfico acima de 30 medições
 - [ ] **Dose sem pureza cadastrada** — decidir se alcalinidade, dureza e estabilizador bloqueiam sem pureza, como cloro e pH (hoje usam a pureza típica do catálogo)

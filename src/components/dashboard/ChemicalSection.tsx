@@ -4,6 +4,7 @@ import { ParameterCard } from "@/components/ui/ParameterCard";
 import { DosageCard } from "./DosageCard";
 import { PlanCta } from "./PlanCta";
 import { CyaEstimateCard } from "./CyaEstimateCard";
+import { LsiCard } from "./LsiCard";
 import {
   getActivePlan,
   getCyaApplications,
@@ -15,6 +16,7 @@ import {
 import {
   buildParameters,
   calcDosages,
+  calcLsi,
   estimateCya,
   isIncomplete,
   overallStatus,
@@ -78,6 +80,8 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, 
   const params = latest ? buildParameters(latest, { poolType }) : [];
   const status = latest ? overallStatus(params) : ("unknown" as const);
   const dosages = latest && poolVolume > 0 ? calcDosages(latest, poolVolume, products, rules, { poolType }) : [];
+  // Informative only — never feeds a dose
+  const lsi = latest ? calcLsi(latest) : null;
   const lowStock = products.filter((p) => p.is_active && isLowStock(p));
 
   // Informative only — never used in the dosage math
@@ -139,6 +143,7 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, 
               ))}
             </div>
           </section>
+          {lsi && <LsiCard result={lsi} />}
           <section>
             <h2 className="text-xs font-semibold text-ocean-400 uppercase tracking-wider mb-2">
               Recomendações

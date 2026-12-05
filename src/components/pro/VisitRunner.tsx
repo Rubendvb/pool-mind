@@ -384,9 +384,9 @@ const FIELDS: { name: string; label: string; required?: boolean; hint: string }[
   { name: "chlorine", label: "Cloro livre (mg/L)", required: true, hint: "0–20" },
   { name: "alkalinity", label: "Alcalinidade (ppm)", required: true, hint: "0–1000" },
   { name: "total_chlorine", label: "Cloro total (mg/L)", hint: "opcional" },
-  { name: "hardness", label: "Dureza (mg/L)", hint: "opcional" },
+  { name: "hardness", label: "Dureza cálcica (mg/L)", hint: "opcional" },
   { name: "cya", label: "CYA (ppm)", hint: "opcional" },
-  { name: "temperature", label: "Temperatura (°C)", hint: "opcional" },
+  { name: "temperature", label: "Temperatura da água (°C)", hint: "opcional" },
 ];
 
 function MeasurementForm({ id, onSubmit, submitLabel }: { id: string; onSubmit: (e: React.FormEvent<HTMLFormElement>) => void; submitLabel: string }) {

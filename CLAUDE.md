@@ -157,6 +157,8 @@ Etapas: alcalinidade (1) → pH (2, calculado com a TA projetada) → cloro (3) 
 
 Cada recomendação traz `effect` (parâmetro corrigido) e `requiresRetest` (dose calculada com valor projetado, ex.: pH com a TA esperada após a etapa 1).
 
+`lsi.ts` — `calcLsi`: índice de Langelier (forma simplificada de pHs) com a alcalinidade de carbonato de `carbonate.ts` (`carbonateAlkalinityPpm`, o CYA reduz o índice), TDS assumido (`TYPICAL_TDS`) e faixa `lsi` em `ranges.ts`. Sem dureza ou temperatura da água → `missing`, sem número. Só informativo (`LsiCard` no Início): nunca entra na dosagem. A dureza do app é tratada como dureza cálcica
+
 `cya.ts` — `estimateCya`: CYA adicionado por aplicações de tricloro/dicloro/estabilizante desde a última medição de CYA (atribuídas à piscina via `measurement_id`). Só informativo: nunca entra na dosagem.
 
 **Regras:**
@@ -266,6 +268,6 @@ Fase 15 ✅ concluída (requer aplicar a migration `020_intelligence.sql`):
 - Previsão de estoque: `getConsumption()` + `forecastAll` em `/insights`, `/produtos`, `/produtos/[id]` e `/pro/estoque`. Tendências em `/insights`
 - Decisões e limites: `docs/LEVANTAMENTO_MELHORIAS.md` §12.4
 
-Fases 7–15 e a modernização do front-end concluídas. Tarefas por piscina feitas (requer aplicar a migration `021_task_pools.sql`; antes dela o app mostra a lista antiga). O que falta: `ROADMAP.md`, "O que falta" (próximo: índice de Langelier).
+Fases 7–15 e a modernização do front-end concluídas. Tarefas por piscina feitas (requer aplicar a migration `021_task_pools.sql`; antes dela o app mostra a lista antiga). Índice de Langelier feito. O que falta: `ROADMAP.md`, "O que falta".
 
 > Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/`, `lib/photos*.ts`, `app/(app)/plano/`, `app/(app)/diagnostico/`, `components/{treatment,diagnosis}/`, `lib/treatment/`, `lib/diagnosis/`, `app/(app)/piscinas/[id]/{equipamentos,filtracao,valvula,compartilhar}/`, `app/(app)/convite/[token]/`, `components/{equipment,sharing}/`, `lib/equipment/`, `lib/sharing/`, `supabase/tests/`, `scripts/test-sql.mjs`, `app/(app)/pro/`, `app/api/v1/service-visits/`, `components/pro/`, `lib/fieldService/`, `lib/offline/`, `lib/reports/`, `lib/supabase/proContext.ts`, `lib/erp/`, `app/(app)/produtos/[id]/`, `app/(app)/pro/{estoque,orcamentos,financeiro}/`, `app/api/v1/budgets/` e `lib/{intelligence,weather}/`.

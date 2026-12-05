@@ -118,6 +118,14 @@ export function sodaAshDemand(
   };
 }
 
+/**
+ * Carbonate alkalinity (ppm CaCO3): total alkalinity minus the cyanurate share at
+ * this pH — the same split the pH dose uses. Can be ≤ 0 when CYA is high and TA low.
+ */
+export function carbonateAlkalinityPpm(taPpm: number, cyaPpm: number, pH: number): number {
+  return taPpm - cyanurateAlkalinity(cyaPpm, pH) * 1000 * CACO3_EQ_WEIGHT;
+}
+
 export function isCarbonateError(r: CarbonateResult | CarbonateError): r is CarbonateError {
   return "error" in r;
 }
