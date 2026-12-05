@@ -4,13 +4,14 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { updateTask } from "@/app/(app)/tarefas/actions";
 import type { Task } from "@/types";
+import { TaskPoolField, type TaskPoolOption } from "./TaskPoolField";
 
 const inputClass =
   "glass px-3 py-2.5 text-white placeholder-ocean-400/50 outline-none focus:ring-1 focus:ring-ocean-500 rounded-xl text-sm";
 const selectClass =
   "glass px-3 py-2.5 text-white outline-none focus:ring-1 focus:ring-ocean-500 rounded-xl text-sm bg-transparent";
 
-export function EditTaskButton({ task }: { task: Task }) {
+export function EditTaskButton({ task, pool }: { task: Task; pool: TaskPoolOption | null }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +37,7 @@ export function EditTaskButton({ task }: { task: Task }) {
       <button
         onClick={() => { setError(null); setOpen(true); }}
         title="Editar tarefa"
+        aria-label="Editar tarefa"
         className="p-1 rounded-lg text-ocean-400/40 hover:text-ocean-300 hover:bg-white/10 transition-all flex-shrink-0"
       >
         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -76,6 +78,8 @@ export function EditTaskButton({ task }: { task: Task }) {
             <label className="text-xs text-ocean-400 font-medium">Próxima execução</label>
             <input name="next_due" type="date" defaultValue={task.next_due} required className={inputClass} />
           </div>
+
+          <TaskPoolField pool={pool} defaultValue={task.pool_id} className={selectClass} />
 
           {error && (
             <p role="alert" className="text-sm text-status-danger bg-status-danger/10 px-3 py-2 rounded-lg">{error}</p>

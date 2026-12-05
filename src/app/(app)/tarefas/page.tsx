@@ -2,7 +2,10 @@ import { Header } from "@/components/layout/Header";
 import { TaskItem } from "@/components/tasks/TaskItem";
 import { DeleteTaskButton } from "@/components/tasks/DeleteTaskButton";
 import { NewTaskButton } from "@/components/tasks/NewTaskButton";
-import { getTasks } from "@/lib/supabase/queries";
+import { getMyOrganizations, getPool, getPoolAccess, getPoolAccessMap, getPools, getTasks } from "@/lib/supabase/queries";
+import { canWrite } from "@/lib/sharing";
+import { ActivePoolSwitcher } from "@/components/pools/ActivePoolSwitcher";
+import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
 import type { TaskCategory } from "@/types";
 
 const sections: { category: TaskCategory; label: string; icon: string }[] = [
@@ -12,13 +15,23 @@ const sections: { category: TaskCategory; label: string; icon: string }[] = [
 ];
 
 export default async function TarefasPage() {
-  const tasks = await getTasks() ?? [];
+  const [pool, pools, tasks] = await Promise.all([
+    getPool(),
+    getPools(),
+    getPool().then((p) => getTasks(p?.id ?? null)),
+    // Reused by getPoolAccess below and by ActivePoolSwitcher
+    getPoolAccessMap(),
+    getMyOrganizations(),
+  ]);
+  const access = pool ? await getPoolAccess(pool.id) : null;
+  // Offered in the forms only when the user can add tasks to it
+  const poolOption = pool && canWrite(access) ? { id: pool.id, name: pool.name } : null;
 
   const activeTasks = tasks.filter((t) => t?.status !== "concluida");
   const completedTasks = tasks.filter((t) => t?.status === "concluida");
   const overdue = activeTasks.filter((t) => t?.status === "atrasada");
 
-  const subtitle =
+  const status =
     overdue.length > 0
       ? `${overdue.length} em atraso`
       : activeTasks.length === 0
@@ -29,11 +42,19 @@ export default async function TarefasPage() {
     <main className="pb-24 max-w-lg mx-auto w-full">
       <Header
         title="Tarefas"
-        subtitle={subtitle}
-        action={<NewTaskButton />}
+        subtitle={
+          pool ? (
+            <>
+              <ActivePoolSwitcher pools={pools} activeId={pool.id} />
+              <span className="block text-xs text-ocean-400 mt-0.5">{status}</span>
+            </>
+          ) : status
+        }
+        action={<NewTaskButton pool={poolOption} />}
       />
 
       <div className="px-4 flex flex-col gap-4">
+        <SharedPoolNotice access={access} />
         {activeTasks.length === 0 && completedTasks.length === 0 && (
           <div className="glass p-6 text-center">
             <span className="text-3xl">✅</span>
@@ -49,7 +70,7 @@ export default async function TarefasPage() {
               Em Atraso
             </h2>
             <div className="glass px-4 border-l-2 border-status-danger/50">
-              {overdue.map((t) => t && <TaskItem key={t.id} task={t} />)}
+              {overdue.map((t) => t && <TaskItem key={t.id} task={t} pool={poolOption} />)}
             </div>
           </section>
         )}
@@ -66,7 +87,7 @@ export default async function TarefasPage() {
                 {icon} {label}
               </h2>
               <div className="glass px-4">
-                {sectionTasks.map((t) => t && <TaskItem key={t.id} task={t} />)}
+                {sectionTasks.map((t) => t && <TaskItem key={t.id} task={t} pool={poolOption} />)}
               </div>
             </section>
           );
@@ -102,7 +123,7 @@ export default async function TarefasPage() {
                           {t.category.charAt(0).toUpperCase() + t.category.slice(1)} · {date}
                         </p>
                       </div>
-                      <DeleteTaskButton taskId={t.id} />
+                      {(t.pool_id === null || poolOption) && <DeleteTaskButton taskId={t.id} />}
                     </div>
                   );
                 })}

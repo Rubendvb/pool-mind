@@ -3,8 +3,9 @@ import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { addTask } from "@/app/(app)/tarefas/actions";
+import { TaskPoolField, type TaskPoolOption } from "./TaskPoolField";
 
-export function NewTaskButton() {
+export function NewTaskButton({ pool }: { pool: TaskPoolOption | null }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +87,11 @@ export function NewTaskButton() {
               className="glass px-3 py-2.5 text-white outline-none focus:ring-1 focus:ring-ocean-500 rounded-xl text-sm"
             />
           </div>
+          <TaskPoolField
+            pool={pool}
+            defaultValue={pool?.id ?? null}
+            className="glass px-3 py-2.5 text-white outline-none focus:ring-1 focus:ring-ocean-500 rounded-xl text-sm bg-transparent"
+          />
           {error && (
             <p role="alert" className="text-sm text-status-danger bg-status-danger/10 px-3 py-2 rounded-lg">
               {error}

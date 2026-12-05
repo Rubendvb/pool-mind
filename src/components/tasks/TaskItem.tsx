@@ -1,4 +1,5 @@
 import type { Task, TaskCategory, TaskFrequency } from "@/types";
+import type { TaskPoolOption } from "./TaskPoolField";
 import { CompleteTaskButton } from "./CompleteTaskButton";
 import { EditTaskButton } from "./EditTaskButton";
 import { DeleteTaskButton } from "./DeleteTaskButton";
@@ -25,9 +26,13 @@ const categoryColors: Record<TaskCategory, string> = {
 
 interface Props {
   task: Task;
+  /** Active pool, when the user can write to it (offered in the edit form) */
+  pool: TaskPoolOption | null;
 }
 
-export function TaskItem({ task }: Props) {
+export function TaskItem({ task, pool }: Props) {
+  // A pool task follows the pool's access; a personal one is always the user's own
+  const writable = task.pool_id === null || pool !== null;
   const due = new Date(task.next_due + "T00:00:00");
   const now = new Date();
   now.setHours(0, 0, 0, 0);
@@ -61,14 +66,19 @@ export function TaskItem({ task }: Props) {
         <p className="text-sm font-medium text-white truncate">{task.title}</p>
         <p className={`text-xs font-medium ${categoryColors[task.category]}`}>
           {task.category.charAt(0).toUpperCase() + task.category.slice(1)} · {frequencyLabel[task.frequency]}
+          {task.pool_id === null && <span className="text-ocean-400/60"> · Sem piscina</span>}
         </p>
       </div>
       <span className={`text-xs font-semibold flex-shrink-0 ${dueColor}`}>
         {dueLabel}
       </span>
-      <EditTaskButton task={task} />
-      <DeleteTaskButton taskId={task.id} />
-      <CompleteTaskButton taskId={task.id} canComplete={canComplete} />
+      {writable && (
+        <>
+          <EditTaskButton task={task} pool={pool} />
+          <DeleteTaskButton taskId={task.id} />
+          <CompleteTaskButton taskId={task.id} canComplete={canComplete} />
+        </>
+      )}
     </div>
   );
 }

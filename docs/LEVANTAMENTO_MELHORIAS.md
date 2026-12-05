@@ -703,7 +703,7 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 
 ### 12.1 Fase 12 — decisões e limites
 
-- **Escopo B2C:** organização pessoal + compartilhamento por piscina. `organization_id` só em `pools`; as demais tabelas da piscina herdam o acesso pelo `pool_id`. Produtos, regras de dosagem, tarefas e notificações seguem por usuário.
+- **Escopo B2C:** organização pessoal + compartilhamento por piscina. `organization_id` só em `pools`; as demais tabelas da piscina herdam o acesso pelo `pool_id`. Produtos, regras de dosagem e notificações seguem por usuário; tarefas passaram a poder pertencer à piscina na migration 021.
 - **Níveis de acesso por piscina** (`pool_access()`): dono/admin da organização → `manage` (editar/excluir a piscina, volume, convites); técnico ou convite "Pode editar" → `write` (medições, planos, aplicações, equipamentos e registros); cliente ou convite "Só leitura" → `read`.
 - **Segurança química entre pessoas:** todo membro vê todos os planos da piscina, então o intervalo de 4 h entre ácido e cloro vale mesmo quando cada etapa é aplicada por uma pessoa diferente.
 - **Plano aberto por duas pessoas:** a tela do plano relê os dados do servidor ao voltar para a aba e a cada minuto; a Server Action sempre revalida a etapa, então uma etapa não é registrada duas vezes (mas avise quem aplica fisicamente).
@@ -711,7 +711,7 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 - **CYA estimado** soma as aplicações de todos os membros via `pool_cya_applications()`, que não expõe custo nem observações.
 - **Fotos:** um membro vê a foto de uma medição da piscina só se o dono da foto também tiver acesso à piscina (impede apontar uma medição para a foto de terceiros).
 - **Convites:** link `/convite/<token>` de uso único, 7 dias, até 10 pendentes por piscina; o login preserva `?next=` (com proteção contra open redirect).
-- **Pendências:** tarefas por piscina (hoje `tasks` não tem `pool_id`; próxima no ROADMAP); transferência de piscina entre organizações; `audit_log`.
+- **Pendências:** ~~tarefas por piscina~~ (feito na migration 021); transferência de piscina entre organizações; `audit_log`.
 
 ### 12.2 Fase 13 — decisões e limites
 

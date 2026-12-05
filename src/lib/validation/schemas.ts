@@ -3,6 +3,7 @@ import {
   idSchema,
   optionalDate,
   optionalEnum,
+  optionalIdSchema,
   optionalNumber,
   optionalText,
   requiredNumber,
@@ -320,6 +321,8 @@ export const taskSchema = z.object({
   category: z.enum(TASK_CATEGORIES, { error: "Categoria inválida" }),
   frequency: z.enum(TASK_FREQUENCIES, { error: "Frequência inválida" }),
   next_due: z.iso.date({ error: "Data inválida" }),
+  /** Blank = personal task (no pool), shown in every pool */
+  pool_id: optionalIdSchema,
 });
 
 // ─── Auth ─────────────────────────────────────────────────────────────────

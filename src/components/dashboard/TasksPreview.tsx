@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { TaskItem } from "@/components/tasks/TaskItem";
 import { getTasks } from "@/lib/supabase/queries";
+import type { TaskPoolOption } from "@/components/tasks/TaskPoolField";
 
-export async function TasksPreview() {
-  const tasks = await getTasks();
+/** `pool`: the active pool, or null when the user can't write to it */
+export async function TasksPreview({ poolId, pool }: { poolId: string; pool: TaskPoolOption | null }) {
+  const tasks = await getTasks(poolId);
   const urgent = tasks
     .filter((t) => t.status === "atrasada" || t.status === "pendente")
     .slice(0, 3);
@@ -22,7 +24,7 @@ export async function TasksPreview() {
       </div>
       <div className="glass px-4">
         {urgent.map((t) => (
-          <TaskItem key={t.id} task={t} />
+          <TaskItem key={t.id} task={t} pool={pool} />
         ))}
       </div>
     </section>

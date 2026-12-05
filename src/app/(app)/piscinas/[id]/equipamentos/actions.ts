@@ -241,8 +241,8 @@ export async function deleteEquipmentLog(type: EquipmentLogType, logId: string) 
 // ─── Tasks from presets ────────────────────────────────────────────────────
 
 /**
- * Creates a normal recurring task (category "piscina") from a preset of the
- * equipment, due today. Refuses a duplicate with the same title.
+ * Creates a normal recurring task (category "piscina") of the equipment's pool
+ * from a preset, due today. Refuses a duplicate with the same title in that pool.
  */
 export async function createEquipmentTask(equipmentId: string, preset: string) {
   const input = parse(equipmentTaskSchema, { equipmentId, preset });
@@ -251,33 +251,35 @@ export async function createEquipmentTask(equipmentId: string, preset: string) {
   const supabase = await createClient();
   const user = await currentUser(supabase);
   if (!user) return { error: "Não autenticado" };
-  const found = await equipmentWithAccess(supabase, input.data.equipmentId, "read");
+  // The task belongs to the pool (migration 021): creating one needs write access there
+  const found = await equipmentWithAccess(supabase, input.data.equipmentId, "write");
   if ("error" in found) return { error: found.error };
   const { equipment } = found;
   if (!taskPresetsFor(equipment.kind, equipment.filter_media).includes(input.data.preset)) {
     return { error: "Essa tarefa não se aplica a este equipamento" };
   }
 
-  // tasks have no pool_id: the title names the pool so two pools don't collide
-  const { data: pool } = await supabase.from("pools").select("name").eq("id", equipment.pool_id).maybeSingle();
   const p = TASK_PRESETS[input.data.preset];
-  const title = p.title(pool ? `${equipment.name} · ${pool.name}` : equipment.name).slice(0, 120);
+  const title = p.title(equipment.name).slice(0, 120);
 
+  // Before migration 021 (no pool_id column) this query errors and the check is skipped
   const { data: existing } = await supabase
     .from("tasks")
     .select("id")
-    .eq("user_id", user.id)
+    .eq("pool_id", equipment.pool_id)
     .eq("title", title)
     .limit(1);
   if (existing && existing.length > 0) return { error: "Essa tarefa já existe em Tarefas" };
 
-  const { error } = await supabase.from("tasks").insert({
+  const task = {
     user_id: user.id,
     title,
-    category: "piscina",
+    category: "piscina" as const,
     frequency: p.frequency,
     next_due: getTodayBrazil(),
-  });
+  };
+  let { error } = await supabase.from("tasks").insert({ ...task, pool_id: equipment.pool_id });
+  if (error?.code === "PGRST204") ({ error } = await supabase.from("tasks").insert(task));
   if (error) {
     log({ level: "error", action: "createEquipmentTask", userId: user.id, equipmentId, error: error.message });
     return { error: error.message };

@@ -90,6 +90,7 @@ supabase/migrations/017_multitenancy.sql
 supabase/migrations/018_field_service.sql
 supabase/migrations/019_erp.sql
 supabase/migrations/020_intelligence.sql
+supabase/migrations/021_task_pools.sql
 ```
 
 A migration 013 também cria o bucket privado `measurement-photos` no Supabase Storage, com regras que só deixam cada usuário acessar a própria pasta.
@@ -100,6 +101,7 @@ A migration 017 cria organizações (cada usuário ganha uma organização pesso
 A migration 018 cria a área profissional (empresa, equipe por convite, clientes, imóveis, atendimentos) e o bucket privado `visit-reports` para os relatórios em PDF.
 A migration 019 cria o estoque da empresa, os lotes e as movimentações (o estoque atual vira um lote "Estoque inicial"), contratos, custos por atendimento, orçamentos, auditoria e o bucket privado `budget-documents`. Aplique a 019 **junto com a publicação do código da Fase 14**: depois dela, a versão anterior do app não consegue mais salvar a edição de produtos.
 A migration 020 cria a cidade da piscina (alertas do clima) e `product_consumption()` (previsão de estoque). Sem ela, o app continua funcionando, mas sem previsão de estoque e sem salvar a cidade.
+A migration 021 liga as tarefas à piscina (`tasks.pool_id`): tarefas da piscina ficam visíveis para os membros dela, e as sem piscina continuam pessoais. Tarefas de piscina de quem tem uma só piscina vão para ela. Sem a migration, a tela de tarefas mostra a lista antiga.
 
 As variáveis opcionais de clima (`OPEN_METEO_*`) estão explicadas no `.env.example`. A API gratuita da Open-Meteo é só para uso não comercial.
 

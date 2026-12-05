@@ -105,7 +105,8 @@ src/
 - `id`, `pool_id`, `ph`, `chlorine`, `alkalinity`, `hardness` (nullable), `total_chlorine`, `cya`, `temperature` (nullable), `notes`, `image_url` (caminho no Storage `measurement-photos/<uid>/<uuid>.jpg`), `measured_at`, `deleted_at`
 
 **`tasks`**
-- `id`, `user_id`, `title`, `category` (piscina/casa/jardim), `frequency` (diaria/semanal/quinzenal/mensal), `next_due` (date), `status` (pendente/concluida/atrasada), `created_at`
+- `id`, `user_id` (quem criou, fixo), `pool_id` (nulo = tarefa pessoal, aparece em todas as piscinas), `title`, `category` (piscina/casa/jardim), `frequency` (unica/diaria/semanal/quinzenal/mensal), `next_due` (date), `status` (pendente/concluida/atrasada), `created_at`
+- Com piscina: todos os membros leem, quem tem `write` cria/edita/conclui/exclui (021). `getTasks(poolId)` traz as da piscina + as pessoais
 
 **`organizations`/`memberships`** — organização pessoal de cada usuário (`owner`) + empresas (`kind = business`, criadas por `create_business_organization`); papéis `owner/admin/technician/client`. Escrita só via funções (o nome da empresa é atualizável por dono/admin). Nunca dar o papel `client` a um cliente final: ele leria todas as piscinas da empresa — use `pool_shares` read
 
@@ -133,6 +134,7 @@ Aplicadas pelo SQL Editor do Supabase, em ordem (lista completa no README). Dest
 - `016_equipment.sql` — `pool_equipment` (tipo e piscina fixos após criar; grants por coluna), `filter_pressure_logs` (sempre em kgf/cm²), `equipment_maintenance_logs`, `pump_runtime_logs` (1 por dia; total somado na view `pump_runtime_totals`, `security_invoker`); RLS checa posse via piscina e o tipo do equipamento; logs append-only (sem UPDATE, só DELETE)
 - `018_field_service.sql` — empresa + equipe (`create_org_invitation`/`accept_org_invitation`/`org_members`/`set_org_member_role`/`remove_org_member`), `clients`, `properties`, `pools.property_id`, `service_visits` (técnico só altera o seu ou sem técnico), `visit_applications()`, bucket privado `visit-reports` (`<org>/<visita>.pdf`, só equipe); helpers `is_org_staff`/`is_org_admin`
 - `019_erp.sql` — estoque da empresa, lotes/movimentações, `apply_product_usage` por lote (custo calculado no banco, `p_cost` ignorado; grava `pool_id`, `organization_id` e `company_stock`), contratos, custos, orçamentos, `org_visit_costs()`/`org_loose_applications()` (cada aplicação conta uma vez), `audit_log`, bucket `budget-documents` (só admin). UPDATE de `products` por coluna, sem `quantity`: manter igual a `PRODUCT_UPDATABLE_COLUMNS` (testado); sem DELETE
+- `021_task_pools.sql` — `tasks.pool_id` (nulo = pessoal), policies por `can_read_pool`/`can_write_pool`, `user_id` fixo (UPDATE por coluna); backfill só de tarefas `piscina` de quem tem exatamente uma piscina
 - `020_intelligence.sql` — cidade em `pools` (`latitude/longitude/location_label`: tudo ou nada, GRANT próprio, fora do `poolSchema`) e `product_consumption()` (SECURITY INVOKER)
 - `017_multitenancy.sql` — organizações (backfill + trigger em `auth.users`), `pools.organization_id`, `pool_shares`, `pool_invitations`, funções de acesso, policies reescritas, RPCs `create_pool_invitation`/`get_pool_invitation`/`accept_pool_invitation`/`pool_members`/`my_pool_access`/`pool_cya_applications`; `apply_product_usage` aceita medição de piscina com `write`
 
@@ -264,6 +266,6 @@ Fase 15 ✅ concluída (requer aplicar a migration `020_intelligence.sql`):
 - Previsão de estoque: `getConsumption()` + `forecastAll` em `/insights`, `/produtos`, `/produtos/[id]` e `/pro/estoque`. Tendências em `/insights`
 - Decisões e limites: `docs/LEVANTAMENTO_MELHORIAS.md` §12.4
 
-Fases 7–15 e a modernização do front-end concluídas. O que falta: `ROADMAP.md`, "O que falta" (próximas: tarefas por piscina e índice de Langelier).
+Fases 7–15 e a modernização do front-end concluídas. Tarefas por piscina feitas (requer aplicar a migration `021_task_pools.sql`; antes dela o app mostra a lista antiga). O que falta: `ROADMAP.md`, "O que falta" (próximo: índice de Langelier).
 
 > Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/`, `lib/photos*.ts`, `app/(app)/plano/`, `app/(app)/diagnostico/`, `components/{treatment,diagnosis}/`, `lib/treatment/`, `lib/diagnosis/`, `app/(app)/piscinas/[id]/{equipamentos,filtracao,valvula,compartilhar}/`, `app/(app)/convite/[token]/`, `components/{equipment,sharing}/`, `lib/equipment/`, `lib/sharing/`, `supabase/tests/`, `scripts/test-sql.mjs`, `app/(app)/pro/`, `app/api/v1/service-visits/`, `components/pro/`, `lib/fieldService/`, `lib/offline/`, `lib/reports/`, `lib/supabase/proContext.ts`, `lib/erp/`, `app/(app)/produtos/[id]/`, `app/(app)/pro/{estoque,orcamentos,financeiro}/`, `app/api/v1/budgets/` e `lib/{intelligence,weather}/`.

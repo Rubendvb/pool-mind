@@ -72,6 +72,7 @@ export const mockTasks: Task[] = [
     next_due: daysFromNow(1),
     status: "pendente",
     created_at: today,
+    pool_id: "pool-1",
   },
   {
     id: "t-2",
@@ -82,6 +83,7 @@ export const mockTasks: Task[] = [
     next_due: daysFromNow(-1),
     status: "atrasada",
     created_at: today,
+    pool_id: "pool-1",
   },
   {
     id: "t-3",
@@ -92,6 +94,7 @@ export const mockTasks: Task[] = [
     next_due: daysFromNow(2),
     status: "pendente",
     created_at: today,
+    pool_id: "pool-1",
   },
   {
     id: "t-4",
@@ -102,6 +105,7 @@ export const mockTasks: Task[] = [
     next_due: daysFromNow(5),
     status: "pendente",
     created_at: today,
+    pool_id: "pool-1",
   },
   {
     id: "t-5",
@@ -112,6 +116,7 @@ export const mockTasks: Task[] = [
     next_due: daysFromNow(-2),
     status: "atrasada",
     created_at: today,
+    pool_id: null,
   },
   {
     id: "t-6",
@@ -122,6 +127,7 @@ export const mockTasks: Task[] = [
     next_due: daysFromNow(10),
     status: "pendente",
     created_at: today,
+    pool_id: null,
   },
   {
     id: "t-7",
@@ -132,5 +138,6 @@ export const mockTasks: Task[] = [
     next_due: daysFromNow(12),
     status: "pendente",
     created_at: today,
+    pool_id: "pool-1",
   },
 ];

@@ -305,10 +305,13 @@ export interface Database {
           next_due: string;
           status: "pendente" | "concluida" | "atrasada";
           created_at: string;
+          /** Migration 021: null = personal task, shown in every pool */
+          pool_id: string | null;
         };
         Insert: {
           id?: string;
           user_id: string;
+          pool_id?: string | null;
           title: string;
           category: "piscina" | "casa" | "jardim";
           frequency: "diaria" | "semanal" | "quinzenal" | "mensal" | "unica";
@@ -322,6 +325,7 @@ export interface Database {
           frequency?: "diaria" | "semanal" | "quinzenal" | "mensal" | "unica";
           next_due?: string;
           status?: "pendente" | "concluida" | "atrasada";
+          pool_id?: string | null;
         };
         Relationships: [];
       };

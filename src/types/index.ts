@@ -73,6 +73,8 @@ export interface Task {
   next_due: string; // date string YYYY-MM-DD
   status: TaskStatus;
   created_at: string;
+  /** null = personal task (only its creator), shown in every pool */
+  pool_id: string | null;
 }
 
 export type ProductCategory =

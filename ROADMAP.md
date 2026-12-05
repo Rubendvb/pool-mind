@@ -251,7 +251,7 @@ _Fases 1–15 e a modernização do front-end concluídas. Uso atual: pessoal. D
 
 ### Uso pessoal (em ordem)
 
-- [ ] **Tarefas por piscina** — `tasks` não tem `pool_id`: com mais de uma piscina, as tarefas se misturam. Migration com `pool_id`, RLS por `pool_access`, actions com `requirePoolAccess` e lista filtrada pela piscina ativa
+- [x] **Tarefas por piscina** (migration 021) — tarefa ligada à piscina ativa ou pessoal ("Sem piscina", aparece em todas); membros da piscina veem, quem edita a piscina altera; tarefas de equipamento vão para a piscina do equipamento. O push diário continua contando só as tarefas que a pessoa criou
 - [ ] **Índice de Saturação de Langelier** — mostra se a água corrói ou incrusta (pH, alcalinidade, dureza, temperatura). Sem dureza ou temperatura, mostra "incompleto", sem inventar valor; não muda dose
 - [ ] **Push dos alertas de clima** — hoje o aviso de calor ou chuva só aparece na tela
 - [ ] **Histórico longo** — paginação das medições e média diária no gráfico acima de 30 medições

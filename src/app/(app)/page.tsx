@@ -72,7 +72,7 @@ export default async function DashboardPage() {
           <ChemicalSection poolId={pool.id} poolVolume={pool.volume} poolName={pool.name} poolType={pool.type} organizationId={pool.organization_id ?? null} canWrite={writable} />
         </Suspense>
         <Suspense fallback={<Skeleton className="h-36" />}>
-          <TasksPreview />
+          <TasksPreview poolId={pool.id} pool={writable ? { id: pool.id, name: pool.name } : null} />
         </Suspense>
       </div>
     </main>
