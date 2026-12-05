@@ -34,7 +34,7 @@ export function DeletePoolButton({ poolId, poolName }: { poolId: string; poolNam
 
       <Modal open={open} onClose={() => { if (!pending) setOpen(false); }} title="Excluir piscina?">
         <p className="text-sm text-ocean-300">
-          Isso apaga <strong className="text-white">{poolName}</strong> e todo o histórico de medições dela. Esta ação não pode ser desfeita.
+          Isso apaga <strong className="text-white">{poolName}</strong> com todo o histórico de medições e as tarefas dela. Esta ação não pode ser desfeita.
         </p>
         <label htmlFor="confirm-pool-name" className="text-xs text-ocean-400 font-medium mt-4 block">
           Digite o nome da piscina para confirmar
