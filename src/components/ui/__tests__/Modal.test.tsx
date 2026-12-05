@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeAll } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Modal } from "../Modal";
+import { installDialogStub } from "@/test/dialogStub";
 
+beforeAll(installDialogStub);
 afterEach(cleanup);
 
 function renderModal(props: Partial<React.ComponentProps<typeof Modal>> = {}) {
@@ -23,90 +25,95 @@ describe("Modal", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("renderiza o dialog quando open=true", () => {
+    it("abre um <dialog> nativo como modal quando open=true", () => {
+      const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
       renderModal();
-      expect(screen.getByRole("dialog")).toBeDefined();
+      const dialog = screen.getByRole("dialog");
+      expect(dialog.tagName).toBe("DIALOG");
+      expect(showModal).toHaveBeenCalledOnce();
+      showModal.mockRestore();
     });
 
-    it("exibe o título passado via prop", () => {
-      renderModal({ title: "Meu Título" });
-      expect(screen.getByText("Meu Título")).toBeDefined();
-    });
-
-    it("exibe os children", () => {
-      renderModal({ children: <span>Filho do modal</span> });
+    it("exibe o título e os children", () => {
+      renderModal({ title: "Meu Título", children: <span>Filho do modal</span> });
+      expect(screen.getByRole("heading", { name: "Meu Título" })).toBeDefined();
       expect(screen.getByText("Filho do modal")).toBeDefined();
     });
   });
 
-  describe("atributos de acessibilidade", () => {
-    it("dialog tem aria-modal=true", () => {
-      renderModal();
-      const dialog = screen.getByRole("dialog");
-      expect(dialog.getAttribute("aria-modal")).toBe("true");
-    });
-
-    it("dialog tem aria-labelledby apontando para o título", () => {
+  describe("acessibilidade", () => {
+    it("usa a semântica nativa (sem role nem aria-modal manuais) e aria-labelledby no título", () => {
       renderModal({ title: "Teste" });
       const dialog = screen.getByRole("dialog");
-      const labelledBy = dialog.getAttribute("aria-labelledby");
-      expect(labelledBy).toBeTruthy();
-      const heading = document.getElementById(labelledBy!);
-      expect(heading?.textContent).toBe("Teste");
+      expect(dialog.hasAttribute("role")).toBe(false);
+      expect(dialog.hasAttribute("aria-modal")).toBe(false);
+      expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)?.textContent).toBe("Teste");
     });
 
-    it("botão fechar tem aria-label='Fechar'", () => {
+    it("permite fechar clicando fora (closedby=any)", () => {
       renderModal();
-      expect(screen.getByLabelText("Fechar")).toBeDefined();
+      expect(screen.getByRole("dialog").getAttribute("closedby")).toBe("any");
+    });
+
+    it("não trava o scroll do body", () => {
+      renderModal();
+      expect(document.body.className).toBe("");
     });
   });
 
-  describe("interações de fechamento", () => {
-    it("clique no backdrop chama onClose", () => {
-      const onClose = vi.fn();
-      renderModal({ onClose });
-      // backdrop é o div absoluto logo antes do painel
-      const dialog = screen.getByRole("dialog");
-      const backdrop = dialog.querySelector(".absolute.inset-0") as HTMLElement;
-      fireEvent.click(backdrop);
-      expect(onClose).toHaveBeenCalledOnce();
-    });
-
-    it("clique no botão ✕ chama onClose", async () => {
+  describe("fechamento", () => {
+    it("botão ✕ chama onClose", async () => {
       const onClose = vi.fn();
       renderModal({ onClose });
       await userEvent.click(screen.getByLabelText("Fechar"));
       expect(onClose).toHaveBeenCalledOnce();
     });
 
-    it("tecla Escape chama onClose", async () => {
+    it("clique no fundo chama onClose onde não há closedby (Safari)", () => {
       const onClose = vi.fn();
       renderModal({ onClose });
-      await userEvent.keyboard("{Escape}");
+      const dialog = screen.getByRole("dialog");
+      // jsdom: the dialog's box is 0×0 at the origin, so (50, 50) is on the backdrop
+      fireEvent.pointerDown(dialog, { clientX: 50, clientY: 50 });
+      fireEvent.pointerUp(dialog, { clientX: 50, clientY: 50 });
       expect(onClose).toHaveBeenCalledOnce();
     });
-  });
 
-  describe("scroll lock", () => {
-    beforeEach(() => {
-      document.body.classList.remove("overflow-hidden");
+    it("arrastar de dentro para fora não fecha", () => {
+      const onClose = vi.fn();
+      renderModal({ onClose });
+      const dialog = screen.getByRole("dialog");
+      fireEvent.pointerDown(dialog, { clientX: 0, clientY: 0 });
+      fireEvent.pointerUp(dialog, { clientX: 50, clientY: 50 });
+      expect(onClose).not.toHaveBeenCalled();
     });
 
-    it("adiciona overflow-hidden ao body quando open=true", () => {
-      renderModal({ open: true });
-      expect(document.body.classList.contains("overflow-hidden")).toBe(true);
+    it("Esc / toque fora (cancel): não fecha sozinho, pede ao pai", () => {
+      const onClose = vi.fn();
+      renderModal({ onClose });
+      const dialog = screen.getByRole("dialog") as HTMLDialogElement;
+      const cancel = new Event("cancel", { cancelable: true });
+      dialog.dispatchEvent(cancel);
+      expect(cancel.defaultPrevented).toBe(true);
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(dialog.open).toBe(true);
     });
 
-    it("não adiciona overflow-hidden quando open=false", () => {
-      renderModal({ open: false });
-      expect(document.body.classList.contains("overflow-hidden")).toBe(false);
+    it("pai que recusa (ex.: salvando) mantém o dialog aberto, mesmo se o navegador forçar o fechamento", () => {
+      const onClose = vi.fn(); // never sets open=false
+      renderModal({ onClose });
+      const dialog = screen.getByRole("dialog") as HTMLDialogElement;
+      dialog.close(); // Esc without a cancelable cancel
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(dialog.open).toBe(true);
     });
 
-    it("remove overflow-hidden ao desmontar", () => {
-      const { unmount } = renderModal({ open: true });
-      expect(document.body.classList.contains("overflow-hidden")).toBe(true);
-      unmount();
-      expect(document.body.classList.contains("overflow-hidden")).toBe(false);
+    it("fechar pelo pai (open=false) não chama onClose de novo", () => {
+      const onClose = vi.fn();
+      const { rerender } = renderModal({ onClose });
+      rerender(<Modal open={false} onClose={onClose} title="t">x</Modal>);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
     });
   });
 });

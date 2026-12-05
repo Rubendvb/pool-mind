@@ -47,7 +47,13 @@ export function VolumeEditor({ poolId, volume }: Props) {
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter") save();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      // IME (CJK keyboards): this Enter only confirms the text being composed. 229 covers Safari,
+      // which reports isComposing = false on that keystroke
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+      save();
+    }
     if (e.key === "Escape") cancel();
   }
 

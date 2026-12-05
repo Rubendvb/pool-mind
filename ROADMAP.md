@@ -167,10 +167,14 @@ _Detalhamento completo, bugs, modelo de dados, motor químico v2 e critérios de
 
 _Auditoria de 2026-11-28 com a skill [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance) (`legacy-scan` + guia `dialog`). Só entra depois das fases 13–15; até lá, código novo de interface já segue a skill, e o código antigo fica como está._
 
-- [ ] **`Modal` → `<dialog>` nativo** (`src/components/ui/Modal.tsx`, 14 usos) — abrir com `showModal()`; remover `role="dialog"`, `aria-modal`, armadilha de foco manual, handler de `Esc` e `overflow-hidden` no `body` (o navegador já cuida de foco, camada superior, `Esc`/voltar e devolve o foco a quem abriu); usar `overscroll-behavior: contain` no dialog. Testar no celular
-- [ ] **Autocomplete no login** (`src/app/login/LoginForm.tsx`) — senha com `current-password` no login e `new-password` no cadastro; e-mail com `email` (gerenciadores de senha preenchem e salvam)
-- [ ] **Scrollbar padrão** (`src/app/globals.css`) — `scrollbar-width`/`scrollbar-color` (o Firefox ignora `::-webkit-scrollbar`); manter as regras `-webkit-` dentro de `@supports not (scrollbar-color: auto)`
-- [ ] **Enter seguro para IME** (`src/components/dashboard/VolumeEditor.tsx`) — ignorar o Enter quando `isComposing` (teclados CJK)
+- [x] **`Modal` → `<dialog>` nativo** (`src/components/ui/Modal.tsx`, 14 usos) — abrir com `showModal()`; remover `role="dialog"`, `aria-modal`, armadilha de foco manual, handler de `Esc` e `overflow-hidden` no `body` (o navegador já cuida de foco, camada superior, `Esc`/voltar e devolve o foco a quem abriu); usar `overscroll-behavior: contain` no dialog. Testar no celular
+- [x] **Autocomplete no login** (`src/app/login/LoginForm.tsx`) — senha com `current-password` no login e `new-password` no cadastro; e-mail com `email` (gerenciadores de senha preenchem e salvam)
+- [x] **Scrollbar padrão** (`src/app/globals.css`) — `scrollbar-width`/`scrollbar-color` (o Firefox ignora `::-webkit-scrollbar`); manter as regras `-webkit-` dentro de `@supports not (scrollbar-color: auto)`
+- [x] **Enter seguro para IME** (`src/components/dashboard/VolumeEditor.tsx`) — ignorar o Enter quando `isComposing` (teclados CJK)
+
+- [x] **Cabeçalhos de segurança** (`src/lib/security/headers.ts`) — CSP (`frame-ancestors 'none'`, Supabase e BigDataCloud em `connect-src`), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (localização só no app) e HSTS. Pendente: scripts com nonce
+
+_Feito em 2026-12-05. Modal: fecha também ao tocar fora (`closedby="any"`, com fallback para o Safari) e o título virou `<h1>`; o `PoolLocationButton` não precisa mais de portal. Testar no celular (Android e iPhone)._
 
 Descartados na auditoria: `toSorted()`/`toReversed()` (o `tsconfig` mira ES2017 e o Next suporta Firefox 111, sem esses métodos) e toast com `popover` (o atual já usa `aria-live`). O `legacy-scan` cobre ~20% dos guias: rodar de novo antes de começar.
 

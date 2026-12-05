@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { createPortal } from "react-dom";
 import { Modal } from "@/components/ui/Modal";
 import { PoolLocationForm } from "./PoolLocationForm";
 
@@ -19,14 +18,10 @@ export function PoolLocationButton({ poolId, current, className, children }: Pro
       <button type="button" onClick={() => setOpen(true)} className={className}>
         {children}
       </button>
-      {/* Portal: inside a .glass card, backdrop-filter would confine the fixed modal to the card */}
-      {open &&
-        createPortal(
-          <Modal open onClose={() => setOpen(false)} title="Local da piscina">
-            <PoolLocationForm poolId={poolId} current={current} inModal onSaved={() => setOpen(false)} />
-          </Modal>,
-          document.body
-        )}
+      {/* The native dialog is drawn in the top layer, so the .glass card around it doesn't confine it */}
+      <Modal open={open} onClose={() => setOpen(false)} title="Local da piscina">
+        <PoolLocationForm poolId={poolId} current={current} inModal onSaved={() => setOpen(false)} />
+      </Modal>
     </>
   );
 }

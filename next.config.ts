@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./src/lib/security/headers";
 
 const nextConfig: NextConfig = {
   // Prevents Turbopack from bundling web-push into the server chunk.
@@ -12,6 +13,14 @@ const nextConfig: NextConfig = {
     // waits for the server). In memory only. Server Actions with revalidatePath
     // and router.refresh() clear it: every mutation must use one of them.
     staleTimes: { dynamic: 30 },
+  },
+  poweredByHeader: false,
+  async headers() {
+    const headers = securityHeaders({
+      supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      dev: process.env.NODE_ENV !== "production",
+    });
+    return [{ source: "/:path*", headers }];
   },
 };
 
