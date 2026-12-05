@@ -2,6 +2,8 @@
 
 > Análise gerada em 2026-11-28, comparando o código atual (commit `0dede00`) com a especificação "Arquitetura e Especificação de um Aplicativo de Gestão e Manutenção de Piscinas".
 > Complementa `ANALYSIS.md` (2026-05) e `ROADMAP.md` (fases 1–6 concluídas).
+>
+> **Atualizado em 2026-12-05:** fases 7–15 concluídas. As seções 1 e 2 são o retrato de 2026-11-28; o status atual está nas tabelas da §3 e da §11, e o que falta está em "O que falta" no `ROADMAP.md`.
 
 ---
 
@@ -77,9 +79,9 @@
 **Status:** bugs #1–#12 corrigidos na Fase 7.
 
 Observações de menor impacto:
-- `product_applications` tem policy `FOR ALL`, então o log "imutável" pode ser alterado ou apagado pelo próprio usuário via API.
-- `measurements.image_url` existe no schema e nos tipos, mas não tem uso.
-- O `CLAUDE.md` está desatualizado: não cita produtos, insights, calculadoras, configurações, push nem migrations 003–010.
+- `product_applications` tem policy `FOR ALL`, então o log "imutável" pode ser alterado ou apagado pelo próprio usuário via API. ✅ Append-only desde a migration 011.
+- `measurements.image_url` existe no schema e nos tipos, mas não tem uso. ✅ Fotos nas medições desde a Fase 9.
+- O `CLAUDE.md` está desatualizado: não cita produtos, insights, calculadoras, configurações, push nem migrations 003–010. ✅ Atualizado.
 
 ---
 
@@ -101,12 +103,12 @@ Legenda: ✅ existe · 🟡 parcial · ❌ não existe
 
 | Requisito | Status | Situação atual / gap |
 |---|---|---|
-| Formatos retangular, redonda, oval | 🟡 | `src/lib/calculators/volume.ts`, mas só na calculadora; o resultado não é persistido como geometria |
-| Quadrada, formato livre | 🟡 | Quadrada = retangular; formato livre = volume manual (já é o padrão) |
-| Dimensões, prof. mín/máx/média, área superficial | ❌ | `pools` guarda só `volume` |
-| Componentes de desconto (prainha, degraus) | ❌ | — |
-| Revestimentos (azulejo, pastilha, pintura, outros) | 🟡 | Só `vinil`/`fibra`/`alvenaria` |
-| Data de instalação, tipo de utilização | ❌ | — |
+| Formatos retangular, redonda, oval | ✅ | Fase 9: `pools.shape` + medidas; volume calculado no servidor (`calcPoolGeometry`) |
+| Quadrada, formato livre | ✅ | Fase 9: `square` e `free` (formato livre = volume manual) |
+| Dimensões, prof. mín/máx/média, área superficial | ✅ | Fase 9: `length_m`, `width_m`, `diameter_m`, `depth_min_m`, `depth_max_m`, `surface_area_m2` |
+| Componentes de desconto (prainha, degraus) | 🟡 | Fase 9: ajuste manual em litros (`volume_adjustment_l`); sem cálculo por componente |
+| Revestimentos (azulejo, pastilha, pintura, outros) | ✅ | Fase 9: vinil, fibra, alvenaria, azulejo, pastilha, pintura, outro |
+| Data de instalação, tipo de utilização | 🟡 | Fase 9: `installed_at`; tipo de utilização não existe |
 | Equipamentos (bomba, filtro, válvula, sistema de tratamento) | ✅ | Fase 11: `pool_equipment` (migration 016) e `/piscinas/[id]/equipamentos` |
 | Calculadora de filtração (nominal × efetiva) | ✅ | Fase 11: `/piscinas/[id]/filtracao`. Nominal = menor vazão entre bomba e filtro (otimista); efetiva só com vazão medida (teste do balde). Sem fator de perda inventado |
 | Horas acumuladas de bomba | ✅ | Fase 11: `pump_runtime_logs` (1 registro/dia) + horas anteriores (`hour_meter_offset`) |
@@ -116,19 +118,19 @@ Legenda: ✅ existe · 🟡 parcial · ❌ não existe
 | Requisito | Status | Situação atual / gap |
 |---|---|---|
 | pH, alcalinidade, cloro livre, dureza | ✅ | Colunas fixas em `measurements` |
-| Cloro total / combinado | ❌ | — |
-| CYA, temperatura, salinidade, TDS | ❌ | — |
+| Cloro total / combinado | ✅ | Fase 8: `total_chlorine`; combinado = total − livre (`parameters.ts`) |
+| CYA, temperatura, salinidade, TDS | 🟡 | Fase 8: `cya` e `temperature`; salinidade e TDS não existem |
 | Método, equipamento, responsável | ❌ | — |
-| Fotos / anexos | ❌ | `image_url` sem uso |
+| Fotos / anexos | ✅ | Fase 9: foto por medição no bucket privado `measurement-photos` |
 | Gráficos de histórico | ✅ | `/insights` (`ParameterChart`) |
-| Faixas configuráveis por revestimento/sanitização/CYA | ❌ | `IDEALS` hardcoded (`chemistry.ts:12`) |
-| Faixas com fonte, versão, data de revisão | ❌ | — |
+| Faixas configuráveis por revestimento/sanitização/CYA | 🟡 | Fase 8: `ranges.ts` com dureza por revestimento e cloro mínimo pelo CYA; nada por sanitização (sal) |
+| Faixas com fonte, versão, data de revisão | ✅ | Fase 8: `RANGES_VERSION` e fonte em cada faixa (referência — validar) |
 | Ordem de correção (TA → pH → cloro) | ✅ | Fase 8 (etapas) + Fase 10 (plano com liberação por intervalo e remedição) |
-| Ficha técnica estruturada de produto | 🟡 | `products` tem concentração e fórmula custom; faltam composição, CYA, EPI, diluição, intervalos |
+| Ficha técnica estruturada de produto | 🟡 | Fase 8: `catalog.ts` tem fórmula, EPI, instruções e intervalo dos produtos de referência, ligados por `products.catalog_key`; o produto do usuário continua com concentração e fórmula custom |
 | Dosagem por regras do fabricante | ✅ | `product_dosage_rules` (prioridade 1) |
-| Retorno com fórmula, premissas, incerteza, alertas | ❌ | Retorna só `amount`/`unit` |
-| Bloqueio por dados insuficientes | ❌ | Fallback genérico sempre entrega número |
-| Segurança química (incompatibilidades, EPI, diluição) | ❌ | — |
+| Retorno com fórmula, premissas, incerteza, alertas | ✅ | Fase 8: `details` em cada recomendação ("Ver cálculo") |
+| Bloqueio por dados insuficientes | 🟡 | Fase 8: cloro e pH bloqueiam (`blockedReason`). Alcalinidade, dureza e estabilizador sem pureza usam o valor típico do catálogo (decisão pendente, §13) |
+| Segurança química (incompatibilidades, EPI, diluição) | ✅ | Fase 8: EPI e "nunca misturar" no catálogo, alertas de CYA (`safety.ts`); Fase 10: 4 h entre ácido e cloro (referência — validar) |
 | Controle de CYA | ✅ | Fase 8 (alertas) + Fase 10 (CYA estimado pelas aplicações desde a última medição) |
 | Temporizadores e intervalos por produto | 🟡 | Fase 10: intervalo do catálogo (`retestAfterHours`), padrão de 2 h sem fonte, mínimo de 4 h entre ácido e cloro (referência — validar) |
 
@@ -159,13 +161,13 @@ Legenda: ✅ existe · 🟡 parcial · ❌ não existe
 |---|---|---|
 | PWA (manifest, SW, ícones, push) | ✅ | `public/manifest.json`, `public/sw.js` |
 | Offline para registrar medição | 🟡 | Fase 13: o atendimento em campo funciona offline (fila no IndexedDB + `/api/v1/service-visits/[id]/sync`). O resto do app continua online |
-| Testes unitários | 🟡 | chemistry, finance, logger, Modal; faltam volume e RLS |
+| Testes unitários | 🟡 | Motor químico, finanças, volume, domínios das fases 10–15 e RLS (`npm run test:sql`). Faltam: rota do cron de push, alcalinidade vazia, várias piscinas e texto do aviso legal (§13) |
 | E2E (Playwright) | ❌ | — |
 | CI | ✅ | `.github/workflows/ci.yml` (lint, tsc, test, build) |
 | Logs | 🟡 | `src/lib/logger.ts` estruturado; falta destino (Sentry/Logflare) |
 | Auditoria | 🟡 | `product_applications` append-only (Fase 7). Fase 14: `audit_log` de orçamentos, contratos, custos e equipe da empresa; histórico de estoque em `inventory_movements`. Falta auditar o restante (ex.: CRM) |
-| Aviso legal (não substitui FDS/profissional) | ❌ | — |
-| LGPD (exportar/excluir conta) | ❌ | — |
+| Aviso legal (não substitui FDS/profissional) | ✅ | Fase 8: `DosageCard`, `/plano` e `/diagnostico` |
+| LGPD (exportar/excluir conta) | ❌ | Adiado junto com o uso por empresas (§11) |
 
 ---
 
@@ -661,7 +663,7 @@ Formato de erro: `{ "error": { "code": "FORBIDDEN", "message": "…", "details":
 | RBAC | ✅ | Fase 12: `memberships.role` + `has_org_role()`; níveis por piscina `manage/write/read` em `pool_access()`. Fase 13: tela de equipe; `is_org_staff`/`is_org_admin` nas policies do CRM e da agenda |
 | Cabeçalhos HTTP de segurança | 🟡 | CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` e HSTS em toda resposta (`src/lib/security/headers.ts`, aplicado no `next.config.ts`). `frame-ancestors 'none'` impede abrir o app em iframe de outro site. Falta: scripts com nonce (hoje `'unsafe-inline'`, porque o Next injeta scripts inline; o nonce exige montar a CSP no middleware a cada request). Origem nova chamada pelo navegador precisa entrar em `connect-src`/`img-src` |
 | Isolamento multi-tenant | ✅ | Fase 12: RLS por organização/compartilhamento + testes SQL que tentam ler e gravar dados de outro usuário (`supabase/tests/017_multitenancy.test.sql`, rodam no CI local com PGlite) |
-| Funções `SECURITY DEFINER` | 🔴 bug #3 | Revisar todas: `auth.uid()`, `search_path`, `REVOKE` de `anon` |
+| Funções `SECURITY DEFINER` | ✅ | Bug #3 corrigido na migration 011; as funções novas seguem o padrão (`auth.uid()`, `search_path` fixo, sem `anon`) |
 | LGPD | ❌ | Exportar meus dados (JSON), excluir conta (cascade + anonimizar logs), política de privacidade, base legal para dados de clientes B2B |
 | Histórico químico imutável | 🟡 | Aplicações e movimentações de estoque são append-only (Fases 7 e 14); o `audit_log` cobre valores e equipe. Falta `engine_version` em cada registro |
 | Proteção contra manipulação de dose | ❌ | Recalcular a dose no servidor ao registrar; gravar `calculated_amount` e `applied_amount`; sinalizar divergência > X% |
@@ -669,7 +671,7 @@ Formato de erro: `{ "error": { "code": "FORBIDDEN", "message": "…", "details":
 | Backup | ✅ Supabase (diário) | Ativar PITR no plano pago antes do B2B |
 | Monitoramento | ❌ | Sentry (front + server), alertas de falha do cron |
 | Testes | 🟡 | Ver seção 4.3 |
-| Desempenho | 🟡 | Paginação por cursor, downsampling dos gráficos (já no ROADMAP) |
+| Desempenho | 🟡 | Paginação do histórico de medições e média diária no gráfico acima de 30 medições (ROADMAP, "O que falta") |
 | Offline | 🟡 | Fase 13: fila do atendimento em campo (IndexedDB) com sincronização idempotente. Aplicações de produto continuam online |
 
 ---
@@ -709,7 +711,7 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 - **CYA estimado** soma as aplicações de todos os membros via `pool_cya_applications()`, que não expõe custo nem observações.
 - **Fotos:** um membro vê a foto de uma medição da piscina só se o dono da foto também tiver acesso à piscina (impede apontar uma medição para a foto de terceiros).
 - **Convites:** link `/convite/<token>` de uso único, 7 dias, até 10 pendentes por piscina; o login preserva `?next=` (com proteção contra open redirect).
-- **Pendências:** tarefas por piscina (hoje `tasks` não tem `pool_id`); transferência de piscina entre organizações; `audit_log`.
+- **Pendências:** tarefas por piscina (hoje `tasks` não tem `pool_id`; próxima no ROADMAP); transferência de piscina entre organizações; `audit_log`.
 
 ### 12.2 Fase 13 — decisões e limites
 

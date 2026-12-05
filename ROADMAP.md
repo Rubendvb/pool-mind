@@ -94,7 +94,7 @@ _Fechar os gaps da versão atual antes de adicionar novas features._
 
 - [x] **Retorno de erro nas Server Actions** — já implementado na maioria; `CompleteTaskButton` corrigido
 - [x] **`error.tsx`** — criado em `(app)/error.tsx` (cobre todas as subrotas do grupo)
-- [ ] **Separar `queries.ts`** por domínio — adiado para não impactar velocidade da Fase 6
+- [x] **Separar `queries.ts`** por domínio — feito na Fase 7 (`src/lib/supabase/queries/`)
 - [x] **Script `gen:types`** — `npm run gen:types` adicionado ao `package.json`
 
 #### Acessibilidade
@@ -140,8 +140,8 @@ _Funcionalidades que aumentam o uso contínuo e reduzem o churn._
 
 #### Pendente (adiado)
 
-- [ ] **Relatório PDF mensal** — movido para Fase 7
-- [ ] **Idempotência na RPC `apply_product_usage`** — `idempotency_key UUID` para evitar double-submit
+- [ ] **Relatório PDF mensal** — não feito (o PDF da Fase 13 é só do atendimento da empresa)
+- [x] **Idempotência na RPC `apply_product_usage`** — `idempotency_key` (migration 011, Fase 7)
 
 ---
 
@@ -186,8 +186,8 @@ _Tornar o app preditivo e contextual._
 
 #### IA química
 
-- [ ] **Diagnóstico por IA (Claude API)** — botão "Explicar situação da piscina" que gera análise em linguagem natural: estado atual, causas prováveis, plano de ação passo a passo
-- [ ] **Sugestão inteligente de correção** — IA considera produtos em estoque ao recomendar (ex: "Você tem Cloro HTH, use 48g antes do tratamento de pH")
+- [ ] _(adiado: IA)_ **Diagnóstico por IA (Claude API)** — botão "Explicar situação da piscina" que gera análise em linguagem natural: estado atual, causas prováveis, plano de ação passo a passo
+- [ ] _(adiado: IA)_ **Sugestão inteligente de correção** — IA considera produtos em estoque ao recomendar (ex: "Você tem Cloro HTH, use 48g antes do tratamento de pH")
 
 #### Análise de dados
 
@@ -201,21 +201,21 @@ _Tornar o app preditivo e contextual._
 
 #### Múltiplas piscinas
 
-- [ ] **Suporte a múltiplas piscinas por usuário** — seletor de piscina ativa no Header; todos os componentes recebem `poolId` como prop/parâmetro; preparar migração dos usuários existentes
+- [x] **Suporte a múltiplas piscinas por usuário** (Fase 9) — seletor de piscina ativa e cookie `active_pool_id`. Falta ligar as tarefas à piscina (ver "O que falta")
 
 #### Performance
 
 - [ ] **Paginação por cursor** no histórico de medições e aplicações
 - [ ] **Views materializadas** no Supabase para médias mensais e total de gastos (atualizadas via trigger)
 - [ ] **Downsampling no gráfico** — média diária quando houver mais de 30 medições
-- [ ] **Offline cache** no service worker para a dashboard (Stale-While-Revalidate para última medição)
+- [x] **Offline cache** no service worker — páginas em network-first com cópia no aparelho (`public/sw.js`), não Stale-While-Revalidate
 
 #### Qualidade
 
-- [ ] **Testes de `finance.ts`** — cálculo de custo por unidade (lógica de dinheiro crítica)
-- [ ] **Testes de `calculators/volume.ts`** — fórmulas geométricas para cada formato de piscina
-- [ ] **Separar `chemistry.ts`** em `chemistry/parameters.ts` e `chemistry/dosage.ts`
-- [ ] **Constantes de dosagem nomeadas** — remover números mágicos das fórmulas de `calcDosages`
+- [x] **Testes de `finance.ts`** — cálculo de custo por unidade (lógica de dinheiro crítica)
+- [x] **Testes de `calculators/volume.ts`** — fórmulas geométricas para cada formato de piscina
+- [x] **Separar `chemistry.ts`** — motor v2 em `src/lib/chemistry/` (Fase 8)
+- [x] **Constantes de dosagem nomeadas** — `chemistry/constants.ts` e `catalog.ts` (Fase 8)
 
 ---
 
@@ -225,11 +225,11 @@ _Oportunidades de monetização e expansão de mercado._
 
 #### OCR e automação de entrada
 
-- [ ] **OCR de fita de teste** — usuário fotografa a fita; app usa Vision API (Google ou Claude multimodal) para ler valores de pH/cloro automaticamente e pré-preencher o formulário
+- [ ] _(adiado: IA)_ **OCR de fita de teste** — usuário fotografa a fita; app usa Vision API (Google ou Claude multimodal) para ler valores de pH/cloro automaticamente e pré-preencher o formulário
 
 #### Modo profissional (B2B)
 
-- [ ] **Gestão multitenancy para piscineiros** — um piscineiro gerencia piscinas de vários clientes; relatórios por cliente; histórico de visitas; envio automático de relatório ao cliente por e-mail
+- [x] **Gestão multitenancy para piscineiros** (fases 13–14) — clientes, atendimentos, relatório PDF por WhatsApp e financeiro. Falta o envio do relatório por e-mail
 - [ ] **Planos de assinatura** — mensal/anual por número de piscinas gerenciadas (Stripe)
 
 #### Social e retenção
@@ -245,23 +245,28 @@ _Oportunidades de monetização e expansão de mercado._
 
 ---
 
-## Prioridades por impacto × esforço
+## O que falta (2026-12-05)
 
-| Prioridade | Item | Fase | Impacto | Esforço |
-|---|---|---|---|---|
-| 🔴 Crítico | Validar volume > 0 antes de dosagem | 5 | Alto | Muito baixo |
-| 🔴 Crítico | Toast de feedback pós-ação | 5 | Alto | Muito baixo |
-| 🔴 Crítico | Botão submit com loading | 5 | Alto | Muito baixo |
-| 🔴 Crítico | Retorno de erro nas Server Actions | 5 | Alto | Médio |
-| 🟠 Alta | Estado vazio com CTA | 5 | Alto | Baixo |
-| 🟠 Alta | Notificações push via cron | 6 | Alto | Baixo |
-| 🟠 Alta | Alerta de estoque baixo e vencimento | 6 | Alto | Baixo |
-| 🟠 Alta | Edição de medições e tarefas | 6 | Alto | Baixo |
-| 🟡 Média | Diagnóstico por IA (Claude API) | 7 | Muito alto | Médio |
-| 🟡 Média | Índices faltantes no banco | 5 | Médio | Muito baixo |
-| 🟡 Média | Linha de tendência no gráfico | 7 | Médio | Baixo |
-| 🟡 Média | Soft delete em medições/produtos | 6 | Médio | Baixo |
-| 🟢 Longo prazo | OCR de fita de teste | 8 | Muito alto | Alto |
-| 🟢 Longo prazo | Modo profissional B2B | 8 | Muito alto | Muito alto |
-| 🟢 Longo prazo | Múltiplas piscinas | 7 | Alto | Alto |
-| 🟢 Longo prazo | Compartilhamento familiar | 8 | Médio | Alto |
+_Fases 1–15 e a modernização do front-end concluídas. Uso atual: pessoal. Detalhes em [`docs/LEVANTAMENTO_MELHORIAS.md`](docs/LEVANTAMENTO_MELHORIAS.md)._
+
+### Uso pessoal (em ordem)
+
+- [ ] **Tarefas por piscina** — `tasks` não tem `pool_id`: com mais de uma piscina, as tarefas se misturam. Migration com `pool_id`, RLS por `pool_access`, actions com `requirePoolAccess` e lista filtrada pela piscina ativa
+- [ ] **Índice de Saturação de Langelier** — mostra se a água corrói ou incrusta (pH, alcalinidade, dureza, temperatura). Sem dureza ou temperatura, mostra "incompleto", sem inventar valor; não muda dose
+- [ ] **Push dos alertas de clima** — hoje o aviso de calor ou chuva só aparece na tela
+- [ ] **Histórico longo** — paginação das medições e média diária no gráfico acima de 30 medições
+- [ ] **Dose sem pureza cadastrada** — decidir se alcalinidade, dureza e estabilizador bloqueiam sem pureza, como cloro e pH (hoje usam a pureza típica do catálogo)
+
+### Qualidade e segurança
+
+- [ ] **Testes que faltam** — rota do cron de push, alcalinidade obrigatória, várias piscinas, texto do aviso legal (levantamento §13)
+- [ ] **Testes de ponta a ponta** (Playwright) — entrar, medir, aplicar produto
+- [ ] **Erros em produção** — o `logger` não envia para nenhum serviço (Sentry ou similar); alerta de falha do cron
+- [ ] **Dose recalculada no servidor** — ao registrar uma aplicação, recalcular e gravar dose calculada × aplicada
+- [ ] **CSP com nonce** — tirar o `'unsafe-inline'` dos scripts
+
+### Adiado por decisão do usuário
+
+- **IA** (2026-11-29): explicar o resultado e ler a foto da fita
+- **Empresas** (`/pro`): LGPD, licença da Open-Meteo, recorrência de visitas, rotas, assinatura do cliente, e-mail do relatório, impostos, transferência de piscina entre organizações
+- **Crescimento**: planos pagos (Stripe), gamificação, marketplace de afiliados, API pública, sondas automáticas

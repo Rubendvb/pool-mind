@@ -264,6 +264,6 @@ Fase 15 ✅ concluída (requer aplicar a migration `020_intelligence.sql`):
 - Previsão de estoque: `getConsumption()` + `forecastAll` em `/insights`, `/produtos`, `/produtos/[id]` e `/pro/estoque`. Tendências em `/insights`
 - Decisões e limites: `docs/LEVANTAMENTO_MELHORIAS.md` §12.4
 
-Fases 7–15 concluídas. Próxima: modernização do front-end (`ROADMAP.md`, "Depois da Fase 15").
+Fases 7–15 e a modernização do front-end concluídas. O que falta: `ROADMAP.md`, "O que falta" (próximas: tarefas por piscina e índice de Langelier).
 
 > Nota: a estrutura de pastas acima está desatualizada. Também existem `calculadoras/`, `produtos/`, `insights/`, `configuracoes/`, `api/push/*`, `components/{calculators,insights,products,push,pwa}`, `lib/chemistry/`, `lib/validation/`, `lib/supabase/queries/`, `app/(app)/piscinas/`, `components/pools/`, `lib/photos*.ts`, `app/(app)/plano/`, `app/(app)/diagnostico/`, `components/{treatment,diagnosis}/`, `lib/treatment/`, `lib/diagnosis/`, `app/(app)/piscinas/[id]/{equipamentos,filtracao,valvula,compartilhar}/`, `app/(app)/convite/[token]/`, `components/{equipment,sharing}/`, `lib/equipment/`, `lib/sharing/`, `supabase/tests/`, `scripts/test-sql.mjs`, `app/(app)/pro/`, `app/api/v1/service-visits/`, `components/pro/`, `lib/fieldService/`, `lib/offline/`, `lib/reports/`, `lib/supabase/proContext.ts`, `lib/erp/`, `app/(app)/produtos/[id]/`, `app/(app)/pro/{estoque,orcamentos,financeiro}/`, `app/api/v1/budgets/` e `lib/{intelligence,weather}/`.
