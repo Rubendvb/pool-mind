@@ -93,6 +93,11 @@ body {
 dialog:modal {
   overscroll-behavior: contain;
 }
+/* Panel: nearly opaque background of its own. In the top layer the dialog's backdrop-filter
+   doesn't always blur the ::backdrop, so .glass-strong alone (12% white) left it see-through */
+dialog.modal-panel {
+  background: linear-gradient(160deg, rgba(20 38 120 / 0.97) 0%, rgba(18 72 150 / 0.97) 100%);
+}
 dialog::backdrop {
   background: rgba(3 4 94 / 0.7);
   backdrop-filter: blur(4px);

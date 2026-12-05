@@ -82,7 +82,7 @@ export function Modal({ open, onClose, title, children }: Props) {
       ref={ref}
       aria-labelledby={titleId}
       {...({ closedby: "any" } as object)}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg max-h-[85dvh] p-0 glass-strong rounded-2xl text-inherit overflow-hidden open:flex open:flex-col"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg max-h-[85dvh] p-0 glass-strong modal-panel rounded-2xl text-inherit overflow-hidden open:flex open:flex-col"
     >
       <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-white/10 flex-shrink-0">
         <h1 id={titleId} className="text-lg font-bold text-white">{title}</h1>
