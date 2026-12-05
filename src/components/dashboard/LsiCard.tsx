@@ -1,4 +1,5 @@
 import type { LsiMissing, LsiResult, LsiStatus } from "@/lib/chemistry";
+import type { PoolType } from "@/types";
 
 const STATUS: Record<LsiStatus, { label: string; text: string; tone: string; icon: string }> = {
   corrosive: {
@@ -21,6 +22,15 @@ const STATUS: Record<LsiStatus, { label: string; text: string; tone: string; ico
   },
 };
 
+/** Vinyl and fibreglass have no grout or plaster to etch: corrosion matters for metal parts */
+const SOFT_LININGS: readonly PoolType[] = ["vinil", "fibra"];
+
+/** Always true, whatever the ranges: which way each parameter moves the index */
+const DIRECTION: Record<Exclude<LsiStatus, "balanced">, string> = {
+  corrosive: "Subir pH, alcalinidade ou dureza cálcica aumenta o índice.",
+  scaling: "Baixar pH ou alcalinidade reduz o índice.",
+};
+
 const MISSING_LABEL: Record<LsiMissing, string> = {
   hardness: "dureza cálcica",
   temperature: "temperatura da água",
@@ -32,7 +42,7 @@ const fmt = (n: number) => (n > 0 ? "+" : "") + n.toLocaleString("pt-BR", { mini
  * Langelier index of the latest measurement. Information only: no amount, the
  * corrections themselves go through the recommendations and the plan.
  */
-export function LsiCard({ result }: { result: LsiResult }) {
+export function LsiCard({ result, poolType }: { result: LsiResult; poolType: PoolType }) {
   if (!result.ok) {
     const text = result.missing.length
       ? `Para calcular, meça também ${result.missing.map((k) => MISSING_LABEL[k]).join(" e ")} na próxima medição.`
@@ -47,7 +57,15 @@ export function LsiCard({ result }: { result: LsiResult }) {
     );
   }
 
-  const s = STATUS[result.status];
+  const soft = result.status === "corrosive" && SOFT_LININGS.includes(poolType);
+  const s = soft
+    ? {
+        ...STATUS.corrosive,
+        text: "No vinil e na fibra isso pesa pouco no revestimento; afeta mais as partes metálicas (escadas, aquecedor, bomba).",
+        tone: "border-white/10 text-ocean-200",
+        icon: "⚖️",
+      }
+    : STATUS[result.status];
   const { details } = result;
   return (
     <div className={`glass border rounded-2xl px-4 py-3 flex flex-col gap-1 ${s.tone}`}>
@@ -56,7 +74,7 @@ export function LsiCard({ result }: { result: LsiResult }) {
       </p>
       <p className="text-xs text-ocean-300 leading-snug">
         {s.text} Faixa de equilíbrio: {fmt(result.range.min)} a {fmt(result.range.max)}.
-        {result.status !== "balanced" && " Ajustar pH, alcalinidade e dureza para as faixas ideais aproxima o índice de zero."}
+        {result.status !== "balanced" && ` ${DIRECTION[result.status]}`}
       </p>
       <details className="text-[11px] text-ocean-400">
         <summary className="underline cursor-pointer list-none">Ver cálculo</summary>

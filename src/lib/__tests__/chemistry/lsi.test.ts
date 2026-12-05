@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcLsi, lsiStatus, TYPICAL_TDS } from "@/lib/chemistry";
+import { calcLsi, lsiStatus, resolveRanges, TYPICAL_TDS } from "@/lib/chemistry";
 
 // Hand-computed with pHs = (9.3 + A + B) − (C + D), TDS 1000 → A = 0.2:
 //   B = −13.12·log10(T + 273) + 34.55, C = log10(Ca) − 0.4, D = log10(alk)
@@ -55,5 +55,27 @@ describe("lsiStatus", () => {
     expect(lsiStatus(0.3)).toBe("balanced");
     expect(lsiStatus(-0.31)).toBe("corrosive");
     expect(lsiStatus(0.31)).toBe("scaling");
+  });
+});
+
+// Pins how the LSI band and the parameter ranges fit together (pH 7.4, TA 100, CYA 40,
+// mid-range hardness). Masonry in range is balanced; vinyl/fibra, with less calcium,
+// reads slightly corrosive in cooler water — LsiCard softens that message for them.
+describe("calcLsi with mid-range parameters", () => {
+  const at = (poolType: "vinil" | "alvenaria", temperature: number) => {
+    const { min, max } = resolveRanges({ poolType }).hardness;
+    const r = calcLsi({ ph: 7.4, alkalinity: 100, hardness: (min + max) / 2, temperature, cya: 40 });
+    if (!r.ok) throw new Error("expected a result");
+    return r;
+  };
+
+  it("masonry stays balanced from 20 to 30 °C", () => {
+    expect(at("alvenaria", 20).status).toBe("balanced");
+    expect(at("alvenaria", 30).status).toBe("balanced");
+  });
+
+  it("vinyl crosses into corrosive below ~27 °C", () => {
+    expect(at("vinil", 26).value).toBe(-0.32);
+    expect(at("vinil", 28).status).toBe("balanced");
   });
 });

@@ -157,7 +157,7 @@ Etapas: alcalinidade (1) → pH (2, calculado com a TA projetada) → cloro (3) 
 
 Cada recomendação traz `effect` (parâmetro corrigido) e `requiresRetest` (dose calculada com valor projetado, ex.: pH com a TA esperada após a etapa 1).
 
-`lsi.ts` — `calcLsi`: índice de Langelier (forma simplificada de pHs) com a alcalinidade de carbonato de `carbonate.ts` (`carbonateAlkalinityPpm`, o CYA reduz o índice), TDS assumido (`TYPICAL_TDS`) e faixa `lsi` em `ranges.ts`. Sem dureza ou temperatura da água → `missing`, sem número. Só informativo (`LsiCard` no Início): nunca entra na dosagem. A dureza do app é tratada como dureza cálcica
+`lsi.ts` — `calcLsi`: índice de Langelier (forma simplificada de pHs) com a alcalinidade de carbonato de `carbonate.ts` (`carbonateAlkalinityPpm`, o CYA reduz o índice), TDS assumido (`TYPICAL_TDS`) e faixa `lsi` em `ranges.ts`. Sem dureza ou temperatura da água → `missing`, sem número. Só informativo (`LsiCard` no Início, texto por revestimento: no vinil/fibra a água levemente corrosiva não fala de rejunte e usa tom neutro): nunca entra na dosagem. A dureza do app é tratada como dureza cálcica
 
 `cya.ts` — `estimateCya`: CYA adicionado por aplicações de tricloro/dicloro/estabilizante desde a última medição de CYA (atribuídas à piscina via `measurement_id`). Só informativo: nunca entra na dosagem.
 

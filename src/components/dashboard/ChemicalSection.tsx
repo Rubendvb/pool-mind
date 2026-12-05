@@ -143,7 +143,7 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, 
               ))}
             </div>
           </section>
-          {lsi && <LsiCard result={lsi} />}
+          {lsi && <LsiCard result={lsi} poolType={poolType} />}
           <section>
             <h2 className="text-xs font-semibold text-ocean-400 uppercase tracking-wider mb-2">
               Recomendações
