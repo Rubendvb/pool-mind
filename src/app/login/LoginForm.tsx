@@ -23,18 +23,26 @@ export function LoginForm({ next }: { next?: string }) {
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       {next && <input type="hidden" name="next" value={next} />}
+      <label htmlFor="login-email" className="sr-only">E-mail</label>
       <input
+        id="login-email"
         type="email"
         name="email"
         placeholder="seu@email.com"
         required
+        autoComplete="username"
+        spellCheck={false}
         className="glass px-4 py-3 text-white placeholder-ocean-400/60 outline-none focus:ring-1 focus:ring-ocean-500 rounded-xl"
       />
+      <label htmlFor="login-password" className="sr-only">Senha</label>
       <input
+        id="login-password"
         type="password"
         name="password"
         placeholder="Senha"
         required
+        // Login: the password manager fills the saved one; signup: it suggests a strong one
+        autoComplete={mode === "login" ? "current-password" : "new-password"}
         minLength={6}
         className="glass px-4 py-3 text-white placeholder-ocean-400/60 outline-none focus:ring-1 focus:ring-ocean-500 rounded-xl"
       />

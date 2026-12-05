@@ -57,7 +57,7 @@ src/
 │
 ├── components/
 │   ├── ui/
-│   │   ├── Modal.tsx               # Bottom-sheet modal centralizado, z-[60]
+│   │   ├── Modal.tsx               # <dialog> nativo (showModal, top layer, closedby="any")
 │   │   ├── ParameterCard.tsx       # Card de parâmetro com barra de progresso
 │   │   ├── Skeleton.tsx            # DashboardSkeleton, ListSkeleton
 │   │   └── StatusBadge.tsx         # <StatusBadge> e <StatusDot> por ParameterStatus
@@ -190,6 +190,11 @@ Cada recomendação traz `effect` (parâmetro corrigido) e `requiresRetest` (dos
 - Retorno de erro continua `{ error: string }` (primeira mensagem do Zod, em pt-BR)
 - Action que devolve dados **ou** erro: declarar o tipo de retorno (`Promise<{ id: string } | { error: string }>`) e checar com `"error" in result`. Sem isso, o tipo inferido depende da ordem dos arquivos e o CI pode falhar com o `tsc` local passando. Conferir com `npx tsc --noEmit --incremental false` (o cache incremental esconde o erro)
 
+**Segurança HTTP:**
+- Cabeçalhos (CSP etc.) em `src/lib/security/headers.ts`, aplicados no `next.config.ts`. Toda origem nova acessada **pelo navegador** (fetch, imagem, websocket) precisa entrar na CSP, senão é bloqueada; chamadas feitas pelo servidor não precisam
+
+**Modais:** sempre `Modal` (`<dialog>` nativo). Não travar o scroll do `body` nem criar portal: o top layer e o `overscroll-behavior` do `globals.css` cuidam disso. Em testes com jsdom, chamar `installDialogStub()` (`src/test/dialogStub.ts`)
+
 **Tailwind v4:**
 - Cores customizadas definidas em `globals.css` com `@theme { --color-ocean-* }`
 - Classes utilitárias: `.glass` e `.glass-strong` para glassmorphism
@@ -255,7 +260,7 @@ Fase 14 ✅ concluída (requer aplicar a migration `019_erp.sql` junto com o dep
 Fase 15 ✅ concluída (requer aplicar a migration `020_intelligence.sql`):
 - Domínio puro em `src/lib/intelligence/` (`trend`, `depletion`, `weather`; limites em `references.ts`, **referência — validar**). Nada aqui muda uma dose
 - **IA adiada para o futuro (decisão do usuário, 2026-11-29):** explicação do resultado e leitura da foto da fita. Não implementar sem pedido; quando entrar, a IA nunca calcula e os números vêm do motor
-- Clima: `src/lib/weather/openMeteo.ts` (API gratuita = uso **não comercial**), `WeatherCard`, local em `/piscinas/[id]`: cidade (`searchCities`) ou aparelho (`getDeviceLocation`, só no clique, arredondado antes de enviar; nome do lugar pela BigDataCloud, **só pelo navegador e com a posição atual**, nunca pelo servidor nem com coordenada salva), salvo por `setPoolLocation`; no Início, `PoolLocationButton` abre o mesmo formulário (modal em portal: `backdrop-filter` do `.glass` prende elementos `fixed`). Manter os créditos na tela
+- Clima: `src/lib/weather/openMeteo.ts` (API gratuita = uso **não comercial**), `WeatherCard`, local em `/piscinas/[id]`: cidade (`searchCities`) ou aparelho (`getDeviceLocation`, só no clique, arredondado antes de enviar; nome do lugar pela BigDataCloud, **só pelo navegador e com a posição atual**, nunca pelo servidor nem com coordenada salva), salvo por `setPoolLocation`; no Início, `PoolLocationButton` abre o mesmo formulário no `Modal` (`<dialog>` nativo no top layer, por isso o `.glass` não o prende). Manter os créditos na tela
 - Previsão de estoque: `getConsumption()` + `forecastAll` em `/insights`, `/produtos`, `/produtos/[id]` e `/pro/estoque`. Tendências em `/insights`
 - Decisões e limites: `docs/LEVANTAMENTO_MELHORIAS.md` §12.4
 

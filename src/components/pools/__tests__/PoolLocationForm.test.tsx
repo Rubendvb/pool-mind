@@ -4,6 +4,10 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PoolLocationButton } from "../PoolLocationButton";
 import { PoolLocationForm } from "../PoolLocationForm";
+import { installDialogStub } from "@/test/dialogStub";
+import { PROMPT_TIMEOUT_MS } from "@/lib/geolocation-client";
+
+installDialogStub();
 
 const actions = vi.hoisted(() => ({ searchCities: vi.fn(), setPoolLocation: vi.fn() }));
 vi.mock("@/app/(app)/piscinas/actions", () => actions);
@@ -104,6 +108,21 @@ describe("PoolLocationForm: localização do aparelho", () => {
     await act(async () => late(position()));
     expect(actions.setPoolLocation).not.toHaveBeenCalled();
   });
+
+  it("pedido ignorado: depois do prazo, avisa e libera o botão", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      getCurrentPosition.mockImplementation(() => {});
+      render(<PoolLocationForm poolId="p" current={null} />);
+      await locate();
+      expect(screen.getByRole("button", { name: /Localizando/ })).toBeTruthy();
+      await act(async () => vi.advanceTimersByTime(PROMPT_TIMEOUT_MS));
+      expect((await screen.findByRole("alert")).textContent).toContain("Sem resposta");
+      expect((screen.getByRole("button", { name: "Usar a localização do aparelho" }) as HTMLButtonElement).disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("trocar um local já salvo", () => {
@@ -131,7 +150,7 @@ describe("trocar um local já salvo", () => {
     ]);
   });
 
-  it("no card: abre fora dele, salva e fecha; com erro, continua aberto", async () => {
+  it("no card: abre em modal, salva e fecha; com erro, continua aberto", async () => {
     render(
       <div data-testid="card">
         <PoolLocationButton poolId="p" current="Campinas" className="">Alterar local</PoolLocationButton>
@@ -140,7 +159,8 @@ describe("trocar um local já salvo", () => {
     const open = () => userEvent.click(screen.getByRole("button", { name: "Alterar local" }));
 
     await open();
-    expect(screen.getByTestId("card").contains(screen.getByRole("dialog"))).toBe(false);
+    // Native modal: the top layer keeps the .glass card from confining it
+    expect(screen.getByRole("dialog").tagName).toBe("DIALOG");
     actions.setPoolLocation.mockResolvedValueOnce({ error: "Falhou" });
     await locate();
     expect((await screen.findByRole("alert")).textContent).toContain("Falhou");

@@ -659,6 +659,7 @@ Formato de erro: `{ "error": { "code": "FORBIDDEN", "message": "…", "details":
 |---|---|---|
 | Auth segura | ✅ Supabase Auth | Adicionar troca de senha in-app e opção de MFA para contas B2B |
 | RBAC | ✅ | Fase 12: `memberships.role` + `has_org_role()`; níveis por piscina `manage/write/read` em `pool_access()`. Fase 13: tela de equipe; `is_org_staff`/`is_org_admin` nas policies do CRM e da agenda |
+| Cabeçalhos HTTP de segurança | 🟡 | CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` e HSTS em toda resposta (`src/lib/security/headers.ts`, aplicado no `next.config.ts`). `frame-ancestors 'none'` impede abrir o app em iframe de outro site. Falta: scripts com nonce (hoje `'unsafe-inline'`, porque o Next injeta scripts inline; o nonce exige montar a CSP no middleware a cada request). Origem nova chamada pelo navegador precisa entrar em `connect-src`/`img-src` |
 | Isolamento multi-tenant | ✅ | Fase 12: RLS por organização/compartilhamento + testes SQL que tentam ler e gravar dados de outro usuário (`supabase/tests/017_multitenancy.test.sql`, rodam no CI local com PGlite) |
 | Funções `SECURITY DEFINER` | 🔴 bug #3 | Revisar todas: `auth.uid()`, `search_path`, `REVOKE` de `anon` |
 | LGPD | ❌ | Exportar meus dados (JSON), excluir conta (cascade + anonimizar logs), política de privacidade, base legal para dados de clientes B2B |
@@ -750,23 +751,23 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 - **Tendência:** regressão linear pelo **tempo** das medições dos últimos 30 dias (até 100). Exige 4 medições em pelo menos 7 dias. Pouca variação = estável; muita oscilação ou linha que não explica a variação = "oscilando", sem linha. A linha nunca passa da última medição. Só pH, cloro livre e alcalinidade, os dos gráficos. A tendência usa a faixa do motor (ajustada pelo CYA da última medição); as linhas "Ideal" do gráfico continuam fixas.
 - **Previsão de estoque:** uso médio (só aplicações, na unidade atual) dividido pelo período com estoque controlado, até 90 dias. Exige 14 dias de controle e 3 dias diferentes de uso; sem isso, não há previsão. Contagens e descartes não são uso. Acima de 180 dias mostra só "mais de 180 dias". Limites: considera uso constante (sem estação nem visitas agendadas), dias sem estoque contam como sem uso (a previsão fica longa demais) e o estoque já vencido entra na quantidade. Se o controle foi parado com o estoque já zerado, não há registro da parada, e o intervalo conta como sem uso.
 - **Clima:** local por piscina (cidade buscada pelo nome **ou localização do aparelho**), opcional, só quem administra altera (todos os membros veem). A localização é pedida só no toque do botão, lida uma vez (sem acompanhar a pessoa) e arredondada **no aparelho** antes do envio; precisão pior que 10 km é recusada. Ela é salva como local da piscina, então vale usar quando estiver nela, e recebe o nome do lugar ("Campinas, São Paulo, BR"), dado pela BigDataCloud. Se o serviço falhar ou passar de 4 s, o local é salvo como "Local marcado pelo aparelho". Locais salvos antes disso mantêm esse texto até alguém usar a localização do aparelho de novo. Exige HTTPS ou `localhost`: não funciona no celular por `http://192.168…`. A coordenada é arredondada para 2 casas (~1 km), e a previsão de 3 dias fica em cache por 1 hora. Alertas de calor/UV (medir mais o cloro) e chuva forte (medir depois). Quem administra cadastra, troca ou remove o local no próprio Início ("Alterar local") ou em `/piscinas/[id]`. O Início sempre explica a falta do clima: sem local, quem administra vê um atalho para informá-lo (ou o aviso de que falta a migration 020); se a Open-Meteo falhar, o card avisa. Crédito à Open-Meteo (CC BY 4.0) e ao GeoNames na tela. Horário de Brasília em todas as cidades. A piscina da empresa não herda o endereço do imóvel.
-- **Licença da Open-Meteo:** a API gratuita é **só para uso não comercial** e tem limite por IP. Antes de usar em empresas ou cobrar pelo app, contrate um plano e defina `OPEN_METEO_API_KEY`, `OPEN_METEO_FORECAST_URL` e `OPEN_METEO_GEOCODING_URL` (o endereço pago da busca de cidades não está nas páginas consultadas: confirme com eles). A chave só vai para endereços definidos por variável.
+- **Licença da Open-Meteo:** a API gratuita é **só para uso não comercial** e tem limite por IP. **Decisão (2026-12-05):** o app é de uso pessoal por enquanto, então o plano gratuito basta; uso por empresas fica para o futuro, e só então escolher entre plano pago, esconder o clima nas piscinas da empresa ou trocar de serviço. Antes de usar em empresas ou cobrar pelo app, contrate um plano e defina `OPEN_METEO_API_KEY`, `OPEN_METEO_FORECAST_URL` e `OPEN_METEO_GEOCODING_URL` (o endereço pago da busca de cidades não está nas páginas consultadas: confirme com eles). A chave só vai para endereços definidos por variável.
 - **Regras da BigDataCloud:** a API gratuita (sem chave) só pode ser chamada **pelo navegador**, com a posição **atual** do aparelho e com permissão. Nunca chamá-la pelo servidor nem com coordenadas salvas. As páginas consultadas não falam de uso comercial: confirme com eles antes de cobrar pelo app.
 - **Pendências:** IA (explicação e leitura da foto da fita), índice de Langelier, notificação push dos alertas, política de privacidade.
 
 ## 13. Critérios de aceite do próximo MVP (fases 7–9)
 
-- [ ] O cron diário envia push (rota responde 200 a GET com `CRON_SECRET`), e cada usuário recebe lembrete baseado na **própria** última medição.
-- [ ] `apply_product_usage` chamada com um `product_id` de outro usuário falha (teste automatizado).
-- [ ] Aplicar 500 g de um produto cadastrado em kg debita 0,5 kg.
-- [ ] Nenhuma dose numérica aparece sem concentração/pureza conhecida; nesse caso a UI mostra quais dados faltam.
-- [ ] Toda dose exibida tem fórmula, entradas e premissas acessíveis em 1 toque.
-- [ ] As fórmulas de alcalinidade, cloro e dureza batem com exemplos calculados à mão (testes).
-- [ ] pH sem alcalinidade medida → dose bloqueada.
-- [ ] Usuário cadastra 2+ piscinas, alterna entre elas, e cada uma tem histórico próprio.
-- [ ] Cadastro por geometria calcula volume e área; o volume manual continua possível.
-- [ ] Aviso legal visível no resultado e no plano.
-- [ ] `npm run lint`, `tsc`, `npm test` e build passam no CI.
+- [ ] O cron diário envia push (rota responde 200 a GET com `CRON_SECRET`), e cada usuário recebe lembrete baseado na **própria** última medição. _(2026-12-05: implementado em `api/push/notify/route.ts`, sem teste da rota. Usa a medição mais recente entre todas as piscinas acessíveis: uma piscina parada não gera lembrete se outra foi medida.)_
+- [x] `apply_product_usage` chamada com um `product_id` de outro usuário falha (teste automatizado). _(`019_erp.test.sql`, "no apply": produto de outra empresa; falta o caso de produto pessoal de outro usuário)_
+- [x] Aplicar 500 g de um produto cadastrado em kg debita 0,5 kg. _(`applications.ts` converte antes da RPC; teste em `finance.test.ts`)_
+- [ ] Nenhuma dose numérica aparece sem concentração/pureza conhecida; nesse caso a UI mostra quais dados faltam. _(Parcial: cloro e pH bloqueiam. Alcalinidade, dureza e estabilizador sem pureza usam o valor típico do catálogo e só avisam em "Ver cálculo". Decidir se bloqueiam)_
+- [x] Toda dose exibida tem fórmula, entradas e premissas acessíveis em 1 toque. _("Ver cálculo", `DosageDetailsView`; testes em `DosageCard.test.tsx` e `chemistry/dosage.test.ts`)_
+- [x] As fórmulas de alcalinidade, cloro e dureza batem com exemplos calculados à mão (testes). _(`chemistry.test.ts`)_
+- [ ] pH sem alcalinidade medida → dose bloqueada. _(Garantido pela construção: alcalinidade obrigatória no formulário e `not null` no banco; TA baixa demais → `LOW_ALKALINITY`. Falta teste do campo vazio)_
+- [ ] Usuário cadastra 2+ piscinas, alterna entre elas, e cada uma tem histórico próprio. _(Implementado na Fase 9; sem teste automatizado)_
+- [x] Cadastro por geometria calcula volume e área; o volume manual continua possível. _(`volume.test.ts`, `PoolForm.test.tsx`)_
+- [ ] Aviso legal visível no resultado e no plano. _(Presente em `DosageCard` e `/plano`; sem teste do texto)_
+- [x] `npm run lint`, `tsc`, `npm test` e build passam no CI. _(Todos em `ci.yml`, mais `test:sql`; passaram localmente em 2026-12-05)_
 
 ---
 

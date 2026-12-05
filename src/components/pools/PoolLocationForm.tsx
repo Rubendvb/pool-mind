@@ -147,8 +147,8 @@ export function PoolLocationForm({
       </p>
       {cities && cities.length > 0 && (
         <ul className="flex flex-col gap-2">
-          {cities.map((c, i) => (
-            <li key={i}>
+          {cities.map((c) => (
+            <li key={`${c.latitude},${c.longitude},${c.label}`}>
               <button type="button" disabled={pending} onClick={() => save(c)} className={`${secondaryButton} w-full text-left`}>
                 {c.label}
               </button>
