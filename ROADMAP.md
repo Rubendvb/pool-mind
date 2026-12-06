@@ -255,7 +255,7 @@ _Fases 1–15 e a modernização do front-end concluídas. Uso atual: pessoal. D
 - [x] **Índice de Saturação de Langelier** (`src/lib/chemistry/lsi.ts`, card no Início) — mostra se a água corrói ou incrusta (pH, alcalinidade de carbonato, dureza cálcica, temperatura da água). Sem dureza ou temperatura, pede a medição, sem inventar valor; TDS assumido em 1000 mg/L (muda o índice em menos de 0,1); faixa −0,3 a +0,3 (referência — validar); não muda dose
 - [ ] **Push dos alertas de clima** — hoje o aviso de calor ou chuva só aparece na tela
 - [ ] **Histórico longo** — paginação das medições e média diária no gráfico acima de 30 medições
-- [ ] **Dose sem pureza cadastrada** — decidir se alcalinidade, dureza e estabilizador bloqueiam sem pureza, como cloro e pH (hoje usam a pureza típica do catálogo)
+- [x] **Dose sem pureza cadastrada** — decidido em 2026-12-05: todo produto do usuário (alcalinidade, pH, cloro, dureza, estabilizador) bloqueia sem a concentração/pureza da embalagem; o formulário não preenche o valor típico
 
 ### Qualidade e segurança
 

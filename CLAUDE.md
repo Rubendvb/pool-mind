@@ -165,6 +165,7 @@ Cada recomendação traz `effect` (parâmetro corrigido) e `requiresRetest` (dos
 - Nunca devolver quantidade sem fórmula e dados suficientes: retornar `amount: 0` + `blockedReason` (ex.: cloro sem % de cloro ativo; produto de pH sem referência/regra; alcalinidade baixa demais para o modelo de pH).
 - Valores de pureza padrão, faixas, limites de CYA e o modelo de pH são **referência — validar**. A estequiometria é exata.
 - CYA nunca bloqueia: só alerta e sugere cloro não estabilizado.
+- Todo produto do usuário (alcalinidade, pH, cloro, dureza, estabilizador) exige a concentração/pureza da embalagem (decisão do usuário 2026-12-05): sem ela → `blockedReason`, mesmo vinculado ao catálogo, e o formulário de produto não preenche o valor típico. Regra do fabricante ou fórmula do produto continuam valendo. Sem produto cadastrado, a referência genérica continua aparecendo. O valor típico do catálogo só serve para essa referência e para a estimativa informativa de CYA (`cya.ts`)
 
 ---
 

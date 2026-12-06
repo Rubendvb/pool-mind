@@ -129,7 +129,7 @@ Legenda: ✅ existe · 🟡 parcial · ❌ não existe
 | Ficha técnica estruturada de produto | 🟡 | Fase 8: `catalog.ts` tem fórmula, EPI, instruções e intervalo dos produtos de referência, ligados por `products.catalog_key`; o produto do usuário continua com concentração e fórmula custom |
 | Dosagem por regras do fabricante | ✅ | `product_dosage_rules` (prioridade 1) |
 | Retorno com fórmula, premissas, incerteza, alertas | ✅ | Fase 8: `details` em cada recomendação ("Ver cálculo") |
-| Bloqueio por dados insuficientes | 🟡 | Fase 8: cloro e pH bloqueiam (`blockedReason`). Alcalinidade, dureza e estabilizador sem pureza usam o valor típico do catálogo (decisão pendente, §13) |
+| Bloqueio por dados insuficientes | ✅ | Todo produto do usuário bloqueia sem a concentração/pureza da embalagem (2026-12-05); pH também exige vínculo ao catálogo ou regra (§13) |
 | Segurança química (incompatibilidades, EPI, diluição) | ✅ | Fase 8: EPI e "nunca misturar" no catálogo, alertas de CYA (`safety.ts`); Fase 10: 4 h entre ácido e cloro (referência — validar) |
 | Controle de CYA | ✅ | Fase 8 (alertas) + Fase 10 (CYA estimado pelas aplicações desde a última medição) |
 | Temporizadores e intervalos por produto | 🟡 | Fase 10: intervalo do catálogo (`retestAfterHours`), padrão de 2 h sem fonte, mínimo de 4 h entre ácido e cloro (referência — validar) |
@@ -762,7 +762,7 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 - [ ] O cron diário envia push (rota responde 200 a GET com `CRON_SECRET`), e cada usuário recebe lembrete baseado na **própria** última medição. _(2026-12-05: implementado em `api/push/notify/route.ts`, sem teste da rota. Usa a medição mais recente entre todas as piscinas acessíveis: uma piscina parada não gera lembrete se outra foi medida.)_
 - [x] `apply_product_usage` chamada com um `product_id` de outro usuário falha (teste automatizado). _(`019_erp.test.sql`, "no apply": produto de outra empresa; falta o caso de produto pessoal de outro usuário)_
 - [x] Aplicar 500 g de um produto cadastrado em kg debita 0,5 kg. _(`applications.ts` converte antes da RPC; teste em `finance.test.ts`)_
-- [ ] Nenhuma dose numérica aparece sem concentração/pureza conhecida; nesse caso a UI mostra quais dados faltam. _(Parcial: cloro e pH bloqueiam. Alcalinidade, dureza e estabilizador sem pureza usam o valor típico do catálogo e só avisam em "Ver cálculo". Decidir se bloqueiam)_
+- [x] Nenhuma dose numérica aparece sem concentração/pureza conhecida; nesse caso a UI mostra quais dados faltam. _(Decisão de 2026-12-05: produto do usuário sem concentração/pureza da embalagem → `blockedReason`. Sem produto cadastrado, a sugestão genérica de referência continua aparecendo, identificada como tal)_
 - [x] Toda dose exibida tem fórmula, entradas e premissas acessíveis em 1 toque. _("Ver cálculo", `DosageDetailsView`; testes em `DosageCard.test.tsx` e `chemistry/dosage.test.ts`)_
 - [x] As fórmulas de alcalinidade, cloro e dureza batem com exemplos calculados à mão (testes). _(`chemistry.test.ts`)_
 - [ ] pH sem alcalinidade medida → dose bloqueada. _(Garantido pela construção: alcalinidade obrigatória no formulário e `not null` no banco; TA baixa demais → `LOW_ALKALINITY`. Falta teste do campo vazio)_

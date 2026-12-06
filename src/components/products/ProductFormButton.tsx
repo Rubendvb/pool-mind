@@ -80,7 +80,7 @@ export function ProductFormButton({ product, orgId }: Props) {
     setCatalogKey(key);
     const item = getCatalogItem(key);
     if (!item) return;
-    setConcentration(String(item.defaultConcentration));
+    // The concentration comes only from the label: never pre-filled with the typical value
     // Keep the user's stock unit when the dimension matches (kg ↔ g, L ↔ ml)
     const isLiquid = item.unit === "ml";
     const unitIsLiquid = unit === "ml" || unit === "L";
@@ -206,7 +206,7 @@ export function ProductFormButton({ product, orgId }: Props) {
               </select>
               <p className="text-[11px] text-ocean-400/60 leading-snug">
                 {linkedItem
-                  ? `Concentração = ${linkedItem.concentrationLabel}. Confira no rótulo e ajuste abaixo.`
+                  ? `Concentração = ${linkedItem.concentrationLabel}. Copie da embalagem: sem ela, a dose não é calculada.`
                   : "Vincule ao composto do rótulo para o app calcular a dose exata (inclusive de pH)."}
               </p>
             </div>

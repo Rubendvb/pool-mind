@@ -480,6 +480,20 @@ function unitMismatchWarning(out: Outcome, p: Product): Outcome {
   return out;
 }
 
+function missingPurityReason(effect: CatalogEffect): string {
+  switch (effect) {
+    case "chlorine":
+      return "Quantidade não calculada: informe o % de cloro ativo do produto (está na embalagem).";
+    case "hardness_up":
+      return "Quantidade não calculada: informe a pureza do produto (está na embalagem) e confira se o cloreto de cálcio é anidro ou di-hidratado.";
+    case "ph_up":
+    case "ph_down":
+      return "Quantidade não calculada: informe a concentração do produto (está na embalagem).";
+    default:
+      return "Quantidade não calculada: informe a pureza do produto (está na embalagem).";
+  }
+}
+
 function resolveDose(o: ResolveOpts, ctx: Ctx): Outcome {
   const p = findBestProduct(ctx.products, EFFECT_CATEGORY[o.effect], ctx.today);
 
@@ -499,19 +513,6 @@ function resolveDose(o: ResolveOpts, ctx: Ctx): Outcome {
   if (rule) return fromRule(rule, p, o.effect, ctx);
   if (hasCustomDosage(p)) return fromProductFormula(o.delta, o.effect, p, ctx);
 
-  const linked = getCatalogItem(p.catalog_key);
-  if (linked && linked.effect === o.effect) {
-    const concentration = p.concentration && p.concentration > 0 ? p.concentration : linked.defaultConcentration;
-    const out = catalogOutcome(linked, o, ctx, concentration, "catalog", p.name, p.id);
-    if (!(p.concentration && p.concentration > 0)) {
-      out.details?.assumptions.push(
-        `Concentração não cadastrada no produto: usado o valor típico de ${linked.defaultConcentration}%.`
-      );
-    }
-    return unitMismatchWarning(out, p);
-  }
-
-  // Tier 4: product without reference — only where concentration is enough
   const blocked = (reason: string): Outcome => ({
     amount: 0,
     unit: p.unit,
@@ -519,29 +520,33 @@ function resolveDose(o: ResolveOpts, ctx: Ctx): Outcome {
     productId: p.id,
     blockedReason: reason,
   });
+  const linked = getCatalogItem(p.catalog_key);
+  const isLinked = !!linked && linked.effect === o.effect;
 
-  if (o.effect === "ph_up" || o.effect === "ph_down") {
+  // pH needs the compound itself (the carbonate model), never just a percentage
+  if ((o.effect === "ph_up" || o.effect === "ph_down") && !isLinked) {
     return blocked(
-      "Quantidade não calculada: vincule este produto a um produto de referência (Produtos → editar) ou cadastre a regra de dosagem do rótulo."
+      "Quantidade não calculada: vincule este produto a um produto de referência e informe a concentração da embalagem (Produtos → editar), ou cadastre a regra de dosagem do rótulo."
     );
   }
 
+  // A user's product is dosed only with the strength from its label: no typical value
+  // is assumed (user decision, 2026-12-05)
+  if (p.concentration === null || !(p.concentration > 0)) return blocked(missingPurityReason(o.effect));
+
+  if (isLinked) {
+    const out = catalogOutcome(linked, o, ctx, p.concentration, "catalog", p.name, p.id);
+    return unitMismatchWarning(out, p);
+  }
+
+  // Tier 4: product without reference — the concentration is enough for linear doses
   const defaultItem = getCatalogItem(DEFAULT_ITEM[o.effect]) as LinearItem;
-  const hasConcentration = p.concentration !== null && p.concentration > 0;
-
-  if (o.effect === "chlorine" && !hasConcentration) {
-    // Chlorine strength ranges from ~10% (liquid) to ~90% (trichlor): never assume it
-    return blocked(
-      "Quantidade não calculada: informe o % de cloro ativo do produto (rótulo) ou vincule-o a um produto de referência."
-    );
-  }
-
   const isLiquid = VOLUME_UNITS.has(p.unit);
-  const out = linearDose(
+  return linearDose(
     {
       item: defaultItem,
       delta: o.delta,
-      concentration: hasConcentration ? p.concentration! : defaultItem.defaultConcentration,
+      concentration: p.concentration,
       source: "concentration",
       productName: p.name,
       productId: p.id,
@@ -550,12 +555,6 @@ function resolveDose(o: ResolveOpts, ctx: Ctx): Outcome {
     },
     ctx
   );
-  if (!hasConcentration) {
-    out.details?.assumptions.push(
-      `Pureza não cadastrada: usado o valor típico de ${defaultItem.defaultConcentration}% (${defaultItem.name}).`
-    );
-  }
-  return out;
 }
 
 function toRec(
