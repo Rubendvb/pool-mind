@@ -1,6 +1,6 @@
 "use server";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { ACTIVE_POOL_COOKIE } from "@/lib/supabase/queries/pools";
@@ -148,7 +148,8 @@ export async function deletePool(poolId: string, confirmName: string) {
   const store = await cookies();
   if (store.get(ACTIVE_POOL_COOKIE)?.value === pool.id) store.delete(ACTIVE_POOL_COOKIE);
   revalidatePoolViews();
-  redirect("/piscinas");
+  // replace: the removed pool's page leaves the history, so "back" does not land on a 404
+  redirect("/piscinas", RedirectType.replace);
 }
 
 export async function setActivePool(poolId: string) {
@@ -193,5 +194,6 @@ export async function leavePool(poolId: string) {
   const store = await cookies();
   if (store.get(ACTIVE_POOL_COOKIE)?.value === id.data) store.delete(ACTIVE_POOL_COOKIE);
   revalidatePoolViews();
-  redirect("/piscinas");
+  // replace: the removed pool's page leaves the history, so "back" does not land on a 404
+  redirect("/piscinas", RedirectType.replace);
 }

@@ -19,8 +19,8 @@ describe("PoolForm", () => {
   it("retangular: calcula o volume ao vivo a partir das medidas", async () => {
     const user = userEvent.setup();
     render(<PoolForm />);
-    await user.type(screen.getByLabelText("Comprimento"), "8");
-    await user.type(screen.getByLabelText("Largura"), "4");
+    await user.type(screen.getByLabelText("Comprimento *"), "8");
+    await user.type(screen.getByLabelText("Largura *"), "4");
     await user.type(screen.getByLabelText("Profundidade mínima"), "1");
     await user.type(screen.getByLabelText("Profundidade máxima"), "1.8");
     expect(screen.getByText("44.800 L")).toBeTruthy();
@@ -31,9 +31,9 @@ describe("PoolForm", () => {
     const user = userEvent.setup();
     render(<PoolForm />);
     await user.click(screen.getByRole("radio", { name: /Redonda/ }));
-    expect(screen.getByLabelText("Diâmetro")).toBeTruthy();
-    expect(screen.queryByLabelText("Comprimento")).toBeNull();
-    expect(screen.queryByLabelText("Largura")).toBeNull();
+    expect(screen.getByLabelText("Diâmetro *")).toBeTruthy();
+    expect(screen.queryByLabelText("Comprimento *")).toBeNull();
+    expect(screen.queryByLabelText("Largura *")).toBeNull();
   });
 
   it("formato livre pede o volume diretamente", async () => {
@@ -48,12 +48,34 @@ describe("PoolForm", () => {
     const user = userEvent.setup();
     render(<PoolForm />);
     await user.click(screen.getByRole("radio", { name: /Quadrada/ }));
-    await user.type(screen.getByLabelText("Lado"), "5");
+    await user.type(screen.getByLabelText("Lado *"), "5");
     await user.type(screen.getByLabelText("Profundidade mínima"), "1.2");
     await user.click(screen.getByRole("button", { name: "Criar piscina" }));
     const fd = vi.mocked(createPool).mock.calls[0][0] as FormData;
     expect(fd.get("shape")).toBe("square");
     expect(fd.get("length_m")).toBe("5");
+  });
+
+  it("criar: botão desabilitado até preencher os campos obrigatórios", async () => {
+    const user = userEvent.setup();
+    render(<PoolForm />);
+    const create = () => screen.getByRole("button", { name: "Criar piscina" }) as HTMLButtonElement;
+    expect(create().disabled).toBe(true);
+
+    await user.type(screen.getByLabelText("Comprimento *"), "8");
+    await user.type(screen.getByLabelText("Largura *"), "4");
+    expect(create().disabled).toBe(true);
+    await user.type(screen.getByLabelText("Profundidade mínima"), "1");
+    expect(create().disabled).toBe(false);
+
+    await user.clear(screen.getByLabelText("Nome *"));
+    expect(create().disabled).toBe(true);
+    await user.type(screen.getByLabelText("Nome *"), "Casa");
+
+    await user.click(screen.getByRole("radio", { name: /Livre/ }));
+    expect(create().disabled).toBe(true);
+    await user.type(screen.getByLabelText("Volume *"), "30000");
+    expect(create().disabled).toBe(false);
   });
 
   it("edição carrega os dados da piscina", () => {
@@ -96,7 +118,11 @@ describe("PoolForm", () => {
     expect(vi.mocked(updatePool)).toHaveBeenCalledTimes(1);
     expect(save().disabled).toBe(true);
 
+    // Oval sem comprimento/largura: alterado, mas incompleto
     await user.click(screen.getByRole("radio", { name: /Oval/ }));
+    expect(save().disabled).toBe(true);
+    await user.type(screen.getByLabelText("Comprimento *"), "6");
+    await user.type(screen.getByLabelText("Largura *"), "3");
     expect(save().disabled).toBe(false);
   });
 

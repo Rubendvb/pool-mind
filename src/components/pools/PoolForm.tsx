@@ -125,6 +125,11 @@ export function PoolForm({ pool, redirectTo = "/", organizationId, propertyId }:
     [shape, length, width, diameter, depthMin, depthMax, adjustment]
   );
 
+  // Required fields: name and, by shape, the volume (free) or enough measures to calculate it
+  const freeVolume = num(volume);
+  const complete =
+    name.trim() !== "" && (shape === "free" ? freeVolume !== null && freeVolume > 0 : geometry !== null);
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setPending(true);
@@ -208,13 +213,13 @@ export function PoolForm({ pool, redirectTo = "/", organizationId, propertyId }:
         <>
           <div className="grid grid-cols-2 gap-3">
             {(shape === "rectangular" || shape === "square" || shape === "oval") && (
-              <Field label={shape === "square" ? "Lado" : "Comprimento"} name="length_m" value={length} onChange={setLength} unit="m" placeholder="8" />
+              <Field label={shape === "square" ? "Lado *" : "Comprimento *"} name="length_m" value={length} onChange={setLength} unit="m" placeholder="8" />
             )}
             {(shape === "rectangular" || shape === "oval") && (
-              <Field label="Largura" name="width_m" value={width} onChange={setWidth} unit="m" placeholder="4" />
+              <Field label="Largura *" name="width_m" value={width} onChange={setWidth} unit="m" placeholder="4" />
             )}
             {shape === "round" && (
-              <Field label="Diâmetro" name="diameter_m" value={diameter} onChange={setDiameter} unit="m" placeholder="4" />
+              <Field label="Diâmetro *" name="diameter_m" value={diameter} onChange={setDiameter} unit="m" placeholder="4" />
             )}
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -222,7 +227,7 @@ export function PoolForm({ pool, redirectTo = "/", organizationId, propertyId }:
             <Field label="Profundidade máxima" name="depth_max_m" value={depthMax} onChange={setDepthMax} unit="m" placeholder="1.8" />
           </div>
           <p className="text-[11px] text-ocean-400/60 -mt-1">
-            Piscina com fundo nivelado (sem parte rasa)? Preencha só uma das profundidades e deixe a outra em branco ou 0.
+            * Ao menos uma profundidade é obrigatória. Fundo nivelado (sem parte rasa)? Preencha só uma e deixe a outra em branco ou 0.
           </p>
           <div className="flex flex-col gap-1">
             <Field
@@ -275,7 +280,7 @@ export function PoolForm({ pool, redirectTo = "/", organizationId, propertyId }:
 
       <button
         type="submit"
-        disabled={pending || !dirty}
+        disabled={pending || !dirty || !complete}
         aria-busy={pending}
         className="bg-ocean-700 hover:bg-ocean-600 disabled:opacity-50 text-white font-semibold py-3 rounded-xl transition-colors"
       >
