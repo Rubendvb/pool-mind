@@ -15,11 +15,14 @@ import { idSchema } from "@/lib/validation/common";
 export default async function OrcamentoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!idSchema.safeParse(id).success) notFound();
-  const ctx = await getProContext();
+  // The budget loads together with the company (RLS: admins only), its client right after it
+  const [ctx, budget, client] = await Promise.all([
+    getProContext(),
+    getBudget(id),
+    getBudget(id).then((b) => (b ? getClient(b.client_id) : null)),
+  ]);
   if (!ctx?.isAdmin) redirect("/pro");
-  const budget = await getBudget(id);
   if (!budget || budget.organization_id !== ctx.org.id) notFound();
-  const client = await getClient(budget.client_id);
   const expired = isBudgetExpired(budget, getTodayBrazil());
   const draft = budget.status === "draft";
 

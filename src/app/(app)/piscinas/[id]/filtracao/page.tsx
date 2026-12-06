@@ -10,13 +10,18 @@ const fmt = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 
 
 export default async function FiltracaoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const pool = (await getPools()).find((p) => p.id === id);
+  // Starts with the id from the URL, together with the pool (404 when it isn't visible)
+  const pumpsOf = (equipment: Awaited<ReturnType<typeof getEquipment>>) => equipment.filter((e) => e.kind === "pump");
+  const [pools, equipment, logs] = await Promise.all([
+    getPools(),
+    getEquipment(id),
+    getEquipment(id).then((eq) => getEquipmentLogs(pumpsOf(eq).map((p) => p.id))),
+  ]);
+  const pool = pools.find((p) => p.id === id);
   if (!pool) notFound();
 
-  const equipment = await getEquipment(pool.id);
-  const pumps = equipment.filter((e) => e.kind === "pump");
+  const pumps = pumpsOf(equipment);
   const filters = equipment.filter((e) => e.kind === "filter");
-  const logs = await getEquipmentLogs(pumps.map((p) => p.id));
   const today = getTodayBrazil();
 
   return (

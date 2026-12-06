@@ -48,6 +48,9 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
       )
+      // Navigation preload: the page request leaves while the SW is still starting
+      // (on phones a sleeping SW can take a few hundred ms to wake up)
+      .then(() => self.registration.navigationPreload?.enable())
       .then(() => self.clients.claim())
   );
 });
@@ -62,12 +65,19 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || !request.url.startsWith(self.location.origin)) return;
 
   const url = new URL(request.url);
+  // A page this SW doesn't cache still answers with the navigation preload (when it
+  // is on), otherwise the browser would cancel it and ask the server a second time
+  const networkOnly = () => {
+    if (request.mode === "navigate") {
+      event.respondWith(Promise.resolve(event.preloadResponse).then((preloaded) => preloaded || fetch(request)));
+    }
+  };
 
   // API routes e Supabase: network-only (sem cache — dados ao vivo)
-  if (url.pathname.startsWith("/api/") || url.hostname.includes("supabase")) return;
+  if (url.pathname.startsWith("/api/") || url.hostname.includes("supabase")) return networkOnly();
 
   // Financeiro e orçamentos da empresa: nunca guardados no aparelho
-  if (NO_STORE.some((p) => url.pathname === p || url.pathname.startsWith(p + "/"))) return;
+  if (NO_STORE.some((p) => url.pathname === p || url.pathname.startsWith(p + "/"))) return networkOnly();
 
   // Assets estáticos do Next.js: cache-first (imutáveis com hash no nome)
   if (url.pathname.startsWith("/_next/static/")) {
@@ -84,16 +94,16 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // RSC / Next data: network-first (não cacheia — conteúdo dinâmico)
-  if (url.pathname.startsWith("/_next/") || url.searchParams.has("_rsc")) {
-    event.respondWith(fetch(request).catch(() => caches.match(request)));
-    return;
-  }
+  // RSC / Next data: straight to the network, without passing through the SW (never
+  // cached, so there was no offline copy to fall back on). Offline, the router falls
+  // back to a full page load, which the navigation branch below serves from the cache
+  if (url.pathname.startsWith("/_next/") || url.searchParams.has("_rsc")) return;
 
   // Navegação de página: network-first com fallback no cache
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      Promise.resolve(event.preloadResponse)
+        .then((preloaded) => preloaded || fetch(request))
         .then((res) => {
           const clone = res.clone();
           caches.open(CACHE).then((c) => c.put(request, clone));

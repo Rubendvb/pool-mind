@@ -5,16 +5,17 @@ import { ProductList, stockAlerts } from "@/components/products/ProductList";
 import { ShoppingListButton } from "@/components/products/ShoppingListButton";
 import { forecastAll } from "@/lib/intelligence";
 import { getCompanyProducts, getConsumption, getOpenLots } from "@/lib/supabase/queries";
-import { getProContext } from "@/lib/supabase/proContext";
+import { forActiveOrg, getProContext } from "@/lib/supabase/proContext";
 
 export default async function EstoqueEmpresaPage() {
-  const ctx = await getProContext();
-  if (!ctx) redirect("/pro");
-  const [products, openLots, consumption] = await Promise.all([
-    getCompanyProducts(ctx.org.id),
+  // Only the products depend on the company: everything starts together with getProContext
+  const [ctx, products, openLots, consumption] = await Promise.all([
+    getProContext(),
+    forActiveOrg((orgId) => getCompanyProducts(orgId)),
     getOpenLots(),
     getConsumption(),
   ]);
+  if (!ctx || !products) redirect("/pro");
   const lots = openLots ?? [];
   const alerts = stockAlerts(products, lots);
 

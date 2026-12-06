@@ -162,3 +162,21 @@ export const getLastCyaMeasurement = cache(
     return { value: data.cya, measured_at: data.measured_at };
   }
 );
+
+/**
+ * Inputs of the CYA estimate in one round trip: the last CYA reading and the
+ * applications of the default window (CYA_LOOKBACK_DAYS) load together, instead of
+ * waiting for the reading to know where to start. estimateCya() already ignores
+ * applications up to the reading, so the wider list gives the same result. Only
+ * a reading older than the window needs a second request.
+ */
+export const getCyaInputs = cache(async (poolId: string) => {
+  const [lastCya, recent] = await Promise.all([getLastCyaMeasurement(poolId), getCyaApplications(poolId, null)]);
+  // Taken after the window's start was computed: a reading at or after it is covered
+  const windowStart = Date.now() - CYA_LOOKBACK_DAYS * 86_400_000;
+  const applications =
+    lastCya && new Date(lastCya.measured_at).getTime() < windowStart
+      ? await getCyaApplications(poolId, lastCya.measured_at)
+      : recent;
+  return { lastCya, applications };
+});

@@ -2,7 +2,7 @@ import { Header } from "@/components/layout/Header";
 import { TaskItem } from "@/components/tasks/TaskItem";
 import { DeleteTaskButton } from "@/components/tasks/DeleteTaskButton";
 import { NewTaskButton } from "@/components/tasks/NewTaskButton";
-import { getMyOrganizations, getPool, getPoolAccess, getPoolAccessMap, getPools, getTasks } from "@/lib/supabase/queries";
+import { forActivePool, getMyOrganizations, getPool, getPoolAccess, getPoolAccessMap, getPools, getTasks } from "@/lib/supabase/queries";
 import { canWrite } from "@/lib/sharing";
 import { ActivePoolSwitcher } from "@/components/pools/ActivePoolSwitcher";
 import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
@@ -18,7 +18,7 @@ export default async function TarefasPage() {
   const [pool, pools, tasks] = await Promise.all([
     getPool(),
     getPools(),
-    getPool().then((p) => getTasks(p?.id ?? null)),
+    forActivePool((id) => getTasks(id)).then((tasks) => tasks ?? getTasks(null)),
     // Reused by getPoolAccess below and by ActivePoolSwitcher
     getPoolAccessMap(),
     getMyOrganizations(),

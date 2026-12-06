@@ -22,17 +22,19 @@ const qty = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 
 export default async function EstoqueProdutoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!idSchema.safeParse(id).success) notFound();
-  const product = await getProduct(id);
-  if (!product) notFound();
-
-  const orgId = product.organization_id ?? null;
-  const [orgs, lots, movements, consumption, team] = await Promise.all([
+  // Everything by the id from the URL, together with the product (RLS limits all of it);
+  // only the team waits for the product, to know its company
+  const [product, orgs, lots, movements, consumption, team] = await Promise.all([
+    getProduct(id),
     getMyOrganizations(),
     getProductLots(id),
     getStockMovements(id),
     getConsumption(),
-    orgId ? getTeam(orgId) : Promise.resolve([]),
+    getProduct(id).then((p) => (p?.organization_id ? getTeam(p.organization_id) : [])),
   ]);
+  if (!product) notFound();
+
+  const orgId = product.organization_id ?? null;
   const org = orgs.find((o) => o.id === orgId);
   const canManage = !orgId || isOrgAdmin(org?.role);
   const today = getTodayBrazil();

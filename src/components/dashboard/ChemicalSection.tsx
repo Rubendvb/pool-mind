@@ -7,7 +7,7 @@ import { CyaEstimateCard } from "./CyaEstimateCard";
 import { LsiCard } from "./LsiCard";
 import {
   getActivePlan,
-  getCyaApplications,
+  getCyaInputs,
   getDosageRules,
   getLastCyaMeasurement,
   getMeasurements,
@@ -45,7 +45,7 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, 
   let plan: TreatmentPlanWithSteps | null = null;
   let lastCya: Awaited<ReturnType<typeof getLastCyaMeasurement>> = null;
   // null = not loaded (informative only: a failure just hides the CYA estimate)
-  let applications: Awaited<ReturnType<typeof getCyaApplications>> | null = null;
+  let applications: Awaited<ReturnType<typeof getCyaInputs>>["applications"] | null = null;
 
   try {
     [measurements, products, rules, plan, lastCya, applications] = await Promise.all([
@@ -54,10 +54,10 @@ export async function ChemicalSection({ poolId, poolVolume, poolName, poolType, 
       getDosageRules(),
       getActivePlan(poolId),
       getLastCyaMeasurement(poolId),
-      // Needs only the last CYA: doesn't wait for the rest of the section
+      // Informative: a failure only hides the estimate
       poolVolume > 0
-        ? getLastCyaMeasurement(poolId)
-            .then((cya) => getCyaApplications(poolId, cya?.measured_at ?? null))
+        ? getCyaInputs(poolId)
+            .then((inputs) => inputs.applications)
             .catch((err) => {
               log({ level: "warn", action: "ChemicalSection.cyaEstimate", poolId, error: String(err) });
               return null;

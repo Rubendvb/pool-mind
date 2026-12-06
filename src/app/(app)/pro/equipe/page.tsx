@@ -4,17 +4,20 @@ import { TeamInviteCreator } from "@/components/pro/TeamInviteCreator";
 import { LeaveCompanyButton, MemberRoleControls, RenameCompanyForm, RevokeTeamInvitationButton } from "@/components/pro/TeamControls";
 import { ROLE_LABEL } from "@/lib/fieldService";
 import { getPendingTeamInvitations, getTeam } from "@/lib/supabase/queries";
-import { getProContext } from "@/lib/supabase/proContext";
+import { forActiveOrg, getProContext } from "@/lib/supabase/proContext";
 import { formatDateTimeBR } from "@/lib/utils/date";
 
 export default async function EquipePage() {
-  const ctx = await getProContext();
-  if (!ctx) redirect("/pro");
-  const isOwner = ctx.org.role === "owner";
-  const [team, invitations] = await Promise.all([
-    getTeam(ctx.org.id),
-    ctx.isAdmin ? getPendingTeamInvitations(ctx.org.id) : Promise.resolve([]),
+  // The company's reads start with the company in the cookie, together with getProContext.
+  // Pending invitations: visible to admins only (RLS), and shown to them only
+  const [ctx, data] = await Promise.all([
+    getProContext(),
+    forActiveOrg((orgId) => Promise.all([getTeam(orgId), getPendingTeamInvitations(orgId)])),
   ]);
+  if (!ctx || !data) redirect("/pro");
+  const isOwner = ctx.org.role === "owner";
+  const [team, pending] = data;
+  const invitations = ctx.isAdmin ? pending : [];
 
   return (
     <main className="pb-24 max-w-lg mx-auto w-full">

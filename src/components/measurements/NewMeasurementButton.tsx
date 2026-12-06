@@ -4,7 +4,10 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { addMeasurement } from "@/app/(app)/medicoes/actions";
 import { AdvancedMeasurementFields } from "./AdvancedMeasurementFields";
-import { uploadMeasurementPhoto, removeMeasurementPhoto } from "@/lib/photos-client";
+
+// The upload brings the Supabase browser client (~240 KB): loaded only when a photo is
+// chosen, not with every page that has the "+ Nova" button
+const loadPhotos = () => import("@/lib/photos-client");
 
 interface Props {
   poolId: string;
@@ -38,6 +41,8 @@ export function NewMeasurementButton({ poolId, poolVolume, canEditVolume = true 
     if (preview) URL.revokeObjectURL(preview);
     setPhoto(file);
     setPreview(file ? URL.createObjectURL(file) : null);
+    // Starts downloading the upload code while the user fills in the form
+    if (file) loadPhotos().catch(() => {});
   }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -51,8 +56,14 @@ export function NewMeasurementButton({ poolId, poolVolume, canEditVolume = true 
     if (raw) formData.set("measured_at", new Date(raw).toISOString());
 
     let uploadedPath: string | null = null;
-    if (photo) {
-      const upload = await uploadMeasurementPhoto(photo);
+    const photos = photo ? await loadPhotos().catch(() => null) : null;
+    if (photo && !photos) {
+      setError("Não foi possível enviar a foto. Verifique a conexão e tente de novo.");
+      setPending(false);
+      return;
+    }
+    if (photo && photos) {
+      const upload = await photos.uploadMeasurementPhoto(photo);
       if ("error" in upload) {
         setError(upload.error);
         setPending(false);
@@ -64,7 +75,7 @@ export function NewMeasurementButton({ poolId, poolVolume, canEditVolume = true 
 
     const result = await addMeasurement(poolId, formData);
     if (result?.error) {
-      if (uploadedPath) await removeMeasurementPhoto(uploadedPath);
+      if (uploadedPath && photos) await photos.removeMeasurementPhoto(uploadedPath);
       setError(result.error);
       setPending(false);
     } else {

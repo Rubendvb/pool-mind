@@ -11,6 +11,14 @@ import type { OrgRole, TeamInviteRole, VisitStatus } from "@/lib/fieldService";
 /** Cookie holding the company the user is working for in /pro */
 export const ACTIVE_ORG_COOKIE = "active_org_id";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Company id saved in the cookie, not validated against the user's companies: getActiveOrg() checks it */
+export const getActiveOrgHint = cache(async (): Promise<string | null> => {
+  const value = (await cookies()).get(ACTIVE_ORG_COOKIE)?.value;
+  return value && UUID.test(value) ? value : null;
+});
+
 export interface MyOrganization {
   id: string;
   name: string;
@@ -51,7 +59,7 @@ export const getBusinessOrgs = cache(async (): Promise<MyOrganization[]> => {
 export const getActiveOrg = cache(async (): Promise<MyOrganization | null> => {
   const orgs = await getBusinessOrgs();
   if (orgs.length === 0) return null;
-  const activeId = (await cookies()).get(ACTIVE_ORG_COOKIE)?.value;
+  const activeId = await getActiveOrgHint();
   return orgs.find((o) => o.id === activeId) ?? orgs[0];
 });
 

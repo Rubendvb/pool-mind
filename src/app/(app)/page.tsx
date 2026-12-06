@@ -8,12 +8,37 @@ import { VolumeEditor } from "@/components/dashboard/VolumeEditor";
 import { NewMeasurementButton } from "@/components/measurements/NewMeasurementButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import Link from "next/link";
-import { getBusinessOrgs, getPool, getPoolAccess, getPoolAccessMap, getPools } from "@/lib/supabase/queries";
+import {
+  getActivePlan,
+  getBusinessOrgs,
+  getCyaInputs,
+  getDosageRules,
+  getMeasurements,
+  getPool,
+  getPoolAccess,
+  getPoolAccessMap,
+  getPools,
+  getTasks,
+  getVisibleProducts,
+  preloadActivePool,
+} from "@/lib/supabase/queries";
 import { canManage, canWrite } from "@/lib/sharing";
 import { ActivePoolSwitcher } from "@/components/pools/ActivePoolSwitcher";
 import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
 
 export default async function DashboardPage() {
+  // The reads of ChemicalSection and TasksPreview start now, not after the page's
+  // own reads: they are cache()d, so the sections reuse these requests
+  preloadActivePool((id) =>
+    Promise.all([
+      getMeasurements(id, 1),
+      getActivePlan(id),
+      getCyaInputs(id),
+      getTasks(id),
+    ])
+  );
+  Promise.all([getVisibleProducts(), getDosageRules()]).catch(() => {});
+
   // The access map doesn't depend on the pool: loaded here, reused by getPoolAccess
   const [pool, pools, companies] = await Promise.all([
     getPool(),

@@ -15,7 +15,7 @@ import {
   getTeam,
   getVisitCosts,
 } from "@/lib/supabase/queries";
-import { getLabeledPools, getProContext } from "@/lib/supabase/proContext";
+import { getLabeledPools, forActiveOrg, getProContext } from "@/lib/supabase/proContext";
 import { formatDateTimeBR, getTodayBrazil } from "@/lib/utils/date";
 
 function Row({ label, value, strong = false }: { label: string; value: number; strong?: boolean }) {
@@ -46,26 +46,32 @@ function formatHours(minutes: number): string {
 }
 
 export default async function FinanceiroPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  const ctx = await getProContext();
-  if (!ctx?.isAdmin) redirect("/pro");
-
   const { mes } = await searchParams;
   const current = getTodayBrazil().slice(0, 7);
   const month = isMonth(mes) && mes <= current ? mes : current;
   const { from, to } = monthRange(month);
-  const orgId = ctx.org.id;
 
-  const [visits, loose, contracts, budgets, settings, clients, team, pools, audit] = await Promise.all([
-    getVisitCosts(orgId, from, to),
-    getLooseCosts(orgId, from, to),
-    getContracts(orgId),
-    getCompletedBudgets(orgId, from, to),
-    getCostSettings(orgId),
-    getClients(orgId),
-    getTeam(orgId),
-    getLabeledPools(orgId),
-    getAuditLog(orgId),
+  // The company's reads start with the company in the cookie, together with
+  // getProContext (RLS: the financial tables are visible to admins only)
+  const [ctx, data] = await Promise.all([
+    getProContext(),
+    forActiveOrg((orgId) =>
+      Promise.all([
+        getVisitCosts(orgId, from, to),
+        getLooseCosts(orgId, from, to),
+        getContracts(orgId),
+        getCompletedBudgets(orgId, from, to),
+        getCostSettings(orgId),
+        getClients(orgId),
+        getTeam(orgId),
+        getLabeledPools(orgId),
+        getAuditLog(orgId),
+      ])
+    ),
   ]);
+  if (!ctx?.isAdmin || !data) redirect("/pro");
+  const orgId = ctx.org.id;
+  const [visits, loose, contracts, budgets, settings, clients, team, pools, audit] = data;
 
   if (!visits || !loose || !contracts || !budgets) {
     return (

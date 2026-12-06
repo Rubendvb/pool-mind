@@ -3,6 +3,7 @@ import { ROLE_LABEL } from "@/lib/fieldService";
 import type { ProContext } from "@/lib/supabase/proContext";
 import { OrgSwitcher } from "./OrgSwitcher";
 import { ProNav } from "./ProNav";
+import { RememberActiveOrg } from "./RememberActiveOrg";
 
 /** Page title + company (switchable) + B2B tabs */
 export function ProHeader({ ctx, title, action }: { ctx: ProContext; title: string; action?: React.ReactNode }) {
@@ -19,6 +20,7 @@ export function ProHeader({ ctx, title, action }: { ctx: ProContext; title: stri
         action={action}
       />
       <ProNav isAdmin={ctx.isAdmin} />
+      {ctx.rememberOrg && <RememberActiveOrg orgId={ctx.org.id} />}
     </>
   );
 }

@@ -6,7 +6,7 @@ import { visitCost } from "@/lib/erp";
 import { dayKey, formatDayLabel, formatTimeBR } from "@/lib/fieldService";
 import { formatCurrency } from "@/lib/finance";
 import { getVisitCost } from "@/lib/supabase/queries";
-import { getLabeledPools, getProContext } from "@/lib/supabase/proContext";
+import { getLabeledPools, forActiveOrg, getProContext } from "@/lib/supabase/proContext";
 import { idSchema } from "@/lib/validation/common";
 
 // Separate from /pro/atendimentos/[id] on purpose: that page is stored on the
@@ -15,9 +15,13 @@ import { idSchema } from "@/lib/validation/common";
 export default async function CustoAtendimentoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!idSchema.safeParse(id).success) notFound();
-  const ctx = await getProContext();
-  if (!ctx?.isAdmin) redirect("/pro");
-  const [row, pools] = await Promise.all([getVisitCost(ctx.org.id, id), getLabeledPools(ctx.org.id)]);
+  // Starts with the company in the cookie, together with getProContext (RLS: admins only)
+  const [ctx, data] = await Promise.all([
+    getProContext(),
+    forActiveOrg((orgId) => Promise.all([getVisitCost(orgId, id), getLabeledPools(orgId)])),
+  ]);
+  if (!ctx?.isAdmin || !data) redirect("/pro");
+  const [row, pools] = data;
   if (!row) notFound();
 
   const cost = visitCost(row);

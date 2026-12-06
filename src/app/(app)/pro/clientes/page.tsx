@@ -3,13 +3,17 @@ import { redirect } from "next/navigation";
 import { ProHeader } from "@/components/pro/ProHeader";
 import { NewClientButton } from "@/components/pro/CrmForms";
 import { getClients } from "@/lib/supabase/queries";
-import { getLabeledPools, getProContext } from "@/lib/supabase/proContext";
+import { getLabeledPools, forActiveOrg, getProContext } from "@/lib/supabase/proContext";
 
 export default async function ClientesPage({ searchParams }: { searchParams: Promise<{ arquivados?: string }> }) {
-  const ctx = await getProContext();
-  if (!ctx) redirect("/pro");
   const showArchived = (await searchParams).arquivados === "1";
-  const [clients, pools] = await Promise.all([getClients(ctx.org.id), getLabeledPools(ctx.org.id)]);
+  // The company's reads start with the company in the cookie, together with getProContext
+  const [ctx, data] = await Promise.all([
+    getProContext(),
+    forActiveOrg((orgId) => Promise.all([getClients(orgId), getLabeledPools(orgId)])),
+  ]);
+  if (!ctx || !data) redirect("/pro");
+  const [clients, pools] = data;
   const list = (clients ?? []).filter((c) => (showArchived ? c.archived_at : !c.archived_at));
   const unlinked = pools.filter((p) => !p.clientId);
 

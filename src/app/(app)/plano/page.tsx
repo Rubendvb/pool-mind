@@ -4,6 +4,7 @@ import { Header } from "@/components/layout/Header";
 import { PlanStepper } from "@/components/treatment/PlanStepper";
 import { CancelPlanButton, CreatePlanButton, RegeneratePlanButton } from "@/components/treatment/PlanButtons";
 import {
+  forActivePool,
   getActivePlan,
   getCarryOverSteps,
   getMeasurements,
@@ -28,17 +29,22 @@ const STATUS_LABEL: Record<TreatmentPlanStatus, string> = {
 };
 
 export default async function PlanoPage() {
-  const pool = await getPool();
-  if (!pool) redirect("/");
-
-  const [plan, measurements, history, products, access] = await Promise.all([
-    getActivePlan(pool.id),
-    getMeasurements(pool.id, 1),
-    getPlanHistory(pool.id),
-    // Looked up by id: a step may use the company's stock or the user's own
-    getVisibleProducts(),
-    getPoolAccess(pool.id),
+  const [pool, loaded] = await Promise.all([
+    getPool(),
+    forActivePool((id) =>
+      Promise.all([
+        getActivePlan(id),
+        getMeasurements(id, 1),
+        getPlanHistory(id),
+        // Looked up by id: a step may use the company's stock or the user's own
+        getVisibleProducts(),
+        getPoolAccess(id),
+      ])
+    ),
   ]);
+  if (!pool || !loaded) redirect("/");
+
+  const [plan, measurements, history, products, access] = loaded;
   const writable = canWrite(access);
   const latest = measurements[0] ?? null;
   const serverNow = new Date().toISOString();

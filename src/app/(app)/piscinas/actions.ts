@@ -168,6 +168,22 @@ export async function setActivePool(poolId: string) {
   revalidatePoolViews();
 }
 
+/**
+ * Saves in the cookie the pool getPool() already chose when the device had none (or
+ * a stale one), so the next pages can start its reads early (forActivePool). Nothing
+ * on screen changes: no revalidation.
+ */
+export async function rememberActivePool(poolId: string): Promise<void> {
+  const id = parse(idSchema, poolId);
+  if (!id.ok) return;
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
+  // RLS: only pools the user can read (own or shared) are visible
+  const { data: pool } = await supabase.from("pools").select("id").eq("id", id.data).maybeSingle();
+  if (pool) await setActivePoolCookie(pool.id);
+}
+
 /** Leaves a pool shared with the user (removes their own share). */
 export async function leavePool(poolId: string) {
   const id = parse(idSchema, poolId);

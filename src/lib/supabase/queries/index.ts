@@ -1,6 +1,6 @@
 // Read queries, split by domain. All reads go through here (see CLAUDE.md).
 // Functions use React cache() for per-request deduplication.
-export { getPool, getPools, ACTIVE_POOL_COOKIE } from "./pools";
+export { forActivePool, getActivePoolHint, getPool, getPools, preloadActivePool, ACTIVE_POOL_COOKIE } from "./pools";
 export { getMeasurements, getPhotoUrls } from "./measurements";
 export { getConsumption } from "./intelligence";
 export {
@@ -31,7 +31,7 @@ export {
   type StockMovement,
 } from "./erp";
 export { getTasks } from "./tasks";
-export { getActivePlan, getCarryOverSteps, getPlan, getPlanHistory, getCyaApplications, getLastCyaMeasurement } from "./treatment";
+export { getActivePlan, getCarryOverSteps, getPlan, getPlanHistory, getCyaApplications, getCyaInputs, getLastCyaMeasurement } from "./treatment";
 export { getEquipment, getEquipmentLogs, type EquipmentLogs } from "./equipment";
 export {
   getInvitationPreview,
@@ -46,6 +46,7 @@ export {
 export {
   ACTIVE_ORG_COOKIE,
   getActiveOrg,
+  getActiveOrgHint,
   getBusinessOrgs,
   getClient,
   getClients,

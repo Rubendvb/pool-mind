@@ -7,6 +7,7 @@ import { ParameterChartClient } from "@/components/insights/ParameterChartClient
 import { resolveRanges } from "@/lib/chemistry";
 import { calcTrend, DEPLETION_SOON_DAYS, depletionText, forecastAll } from "@/lib/intelligence";
 import {
+  forActivePool,
   getApplications,
   getConsumption,
   getMeasurements,
@@ -26,7 +27,7 @@ export default async function InsightsPage() {
   const [pool, pools, recent, applications, consumption] = await Promise.all([
     getPool(),
     getPools(),
-    getPool().then((p) => (p ? getMeasurements(p.id, 100) : [])),
+    forActivePool((id) => getMeasurements(id, 100)).then((m) => m ?? []),
     getApplications(200),
     getConsumption(),
     // Reused by getProductsForPool below and by ActivePoolSwitcher

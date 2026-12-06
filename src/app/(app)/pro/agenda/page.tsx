@@ -5,25 +5,31 @@ import { VisitList } from "@/components/pro/VisitList";
 import { ScheduleVisitButton } from "@/components/pro/AgendaForms";
 import { addDays, dayRange, formatDayLabel, groupByDay, weekStart } from "@/lib/fieldService";
 import { getVisits } from "@/lib/supabase/queries";
-import { getLabeledPools, getProContext, getTechOptions } from "@/lib/supabase/proContext";
+import { getLabeledPools, forActiveOrg, getProContext, getTechOptions } from "@/lib/supabase/proContext";
 import { getTodayBrazil } from "@/lib/utils/date";
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export default async function AgendaPage({ searchParams }: { searchParams: Promise<{ semana?: string; meus?: string }> }) {
-  const ctx = await getProContext();
-  if (!ctx) redirect("/pro");
   const sp = await searchParams;
   const today = getTodayBrazil();
   const start = weekStart(sp.semana && DAY_RE.test(sp.semana) ? sp.semana : today);
   const onlyMine = sp.meus === "1";
   const { from, to } = dayRange(start, 7);
 
-  const [visits, pools, techs] = await Promise.all([
-    getVisits(ctx.org.id, from, to, onlyMine ? ctx.userId : undefined),
-    getLabeledPools(ctx.org.id),
-    getTechOptions(ctx.org.id),
+  // The company's reads start with the company in the cookie, together with getProContext
+  const [ctx, data] = await Promise.all([
+    getProContext(),
+    forActiveOrg((orgId, userId) =>
+      Promise.all([
+        getVisits(orgId, from, to, onlyMine ? userId : undefined),
+        getLabeledPools(orgId),
+        getTechOptions(orgId),
+      ])
+    ),
   ]);
+  if (!ctx || !data) redirect("/pro");
+  const [visits, pools, techs] = data;
   const techEmail = Object.fromEntries(techs.map((t) => [t.user_id, t.email]));
   const days = groupByDay(visits ?? []);
   const qs = (semana: string, meus = onlyMine) => `/pro/agenda?semana=${semana}${meus ? "&meus=1" : ""}`;

@@ -7,13 +7,29 @@ import { VisitList } from "@/components/pro/VisitList";
 import { ScheduleVisitButton } from "@/components/pro/AgendaForms";
 import { dayRange, startOfDay } from "@/lib/fieldService";
 import { getOverdueVisits, getVisits } from "@/lib/supabase/queries";
-import { getLabeledPools, getProContext, getTechOptions } from "@/lib/supabase/proContext";
+import { getLabeledPools, forActiveOrg, getProContext, getTechOptions } from "@/lib/supabase/proContext";
 import { getTodayBrazil } from "@/lib/utils/date";
 
 export default async function ProPage() {
-  const ctx = await getProContext();
+  const today = getTodayBrazil();
+  const { from, to } = dayRange(today);
+  // The company's reads start with the company in the cookie, together with
+  // getProContext. Both overdue lists are asked for: the role (admin sees every
+  // visit, a technician only theirs) is only known once the context arrives
+  const [ctx, data] = await Promise.all([
+    getProContext(),
+    forActiveOrg((orgId, userId) =>
+      Promise.all([
+        getVisits(orgId, from, to),
+        getOverdueVisits(orgId, startOfDay(today)),
+        getOverdueVisits(orgId, startOfDay(today), userId),
+        getLabeledPools(orgId),
+        getTechOptions(orgId),
+      ])
+    ),
+  ]);
 
-  if (!ctx) {
+  if (!ctx || !data) {
     return (
       <main className="pb-24 max-w-lg mx-auto w-full">
         <Header title="Profissional" subtitle="Atendimento de piscinas de clientes" />
@@ -27,16 +43,9 @@ export default async function ProPage() {
     );
   }
 
-  const today = getTodayBrazil();
   // Technicians see their own day plus unassigned visits; admins see everyone's
-  const mine = ctx.isAdmin ? undefined : ctx.userId;
-  const { from, to } = dayRange(today);
-  const [visitsToday, overdue, pools, techs] = await Promise.all([
-    getVisits(ctx.org.id, from, to),
-    getOverdueVisits(ctx.org.id, startOfDay(today), mine),
-    getLabeledPools(ctx.org.id),
-    getTechOptions(ctx.org.id),
-  ]);
+  const [visitsToday, overdueAll, overdueMine, pools, techs] = data;
+  const overdue = ctx.isAdmin ? overdueAll : overdueMine;
   const visible = (visitsToday ?? []).filter((v) => ctx.isAdmin || v.technician_id === ctx.userId || v.technician_id === null);
   const techEmail = Object.fromEntries(techs.map((t) => [t.user_id, t.email]));
 

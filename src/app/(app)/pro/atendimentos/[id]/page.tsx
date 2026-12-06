@@ -16,21 +16,25 @@ import { idSchema } from "@/lib/validation/common";
 export default async function AtendimentoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!idSchema.safeParse(id).success) notFound();
-  const visit = await getVisit(id);
+  const supabase = await createClient();
+  // The visit, the user's companies and the visit's products load together
+  const [visit, user, orgs, applications] = await Promise.all([
+    getVisit(id),
+    getCurrentUser(),
+    getMyOrganizations(),
+    getVisitApplications(id),
+  ]);
   if (!visit) notFound();
 
-  const supabase = await createClient();
-  const [user, orgs] = await Promise.all([getCurrentUser(), getMyOrganizations()]);
   const membership = orgs.find((o) => o.id === visit.organization_id);
   const role = membership?.role ?? null;
   const staff = isStaff(role);
   const admin = isOrgAdmin(role);
 
   const measurementIds = [visit.before_measurement_id, visit.after_measurement_id].filter((x): x is string => !!x);
-  const [pools, techs, applications, { data: measurements }] = await Promise.all([
+  const [pools, techs, { data: measurements }] = await Promise.all([
     staff ? getLabeledPools(visit.organization_id) : Promise.resolve([]),
     staff ? getTechOptions(visit.organization_id) : Promise.resolve([]),
-    getVisitApplications(visit.id),
     measurementIds.length
       ? supabase.from("measurements").select("id, ph, chlorine, alkalinity").in("id", measurementIds)
       : Promise.resolve({ data: [] as { id: string; ph: number; chlorine: number; alkalinity: number }[] }),

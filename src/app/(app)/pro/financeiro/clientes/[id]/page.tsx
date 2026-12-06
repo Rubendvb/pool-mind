@@ -7,7 +7,7 @@ import { secondaryButton } from "@/components/pro/styles";
 import { budgetNumber, formatDay, isBudgetExpired } from "@/lib/erp";
 import { formatCurrency } from "@/lib/finance";
 import { getBudgets, getClient, getContracts } from "@/lib/supabase/queries";
-import { getProContext } from "@/lib/supabase/proContext";
+import { forActiveOrg, getProContext } from "@/lib/supabase/proContext";
 import { getTodayBrazil } from "@/lib/utils/date";
 import { idSchema } from "@/lib/validation/common";
 
@@ -17,12 +17,17 @@ import { idSchema } from "@/lib/validation/common";
 export default async function ContratosClientePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!idSchema.safeParse(id).success) notFound();
-  const ctx = await getProContext();
-  if (!ctx?.isAdmin) redirect("/pro");
-  const client = await getClient(id);
+  // The client and the company's contracts and budgets load together with the company
+  // (RLS: contracts and budgets are visible to admins only)
+  const [ctx, client, lists] = await Promise.all([
+    getProContext(),
+    getClient(id),
+    forActiveOrg((orgId) => Promise.all([getContracts(orgId), getBudgets(orgId)])),
+  ]);
+  if (!ctx?.isAdmin || !lists) redirect("/pro");
   if (!client || client.organization_id !== ctx.org.id) notFound();
 
-  const [allContracts, allBudgets] = await Promise.all([getContracts(ctx.org.id), getBudgets(ctx.org.id)]);
+  const [allContracts, allBudgets] = lists;
   const contracts = allContracts?.filter((c) => c.client_id === client.id) ?? null;
   const budgets = allBudgets?.filter((b) => b.client_id === client.id) ?? null;
   const today = getTodayBrazil();

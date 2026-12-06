@@ -12,13 +12,18 @@ import { getTodayBrazil } from "@/lib/utils/date";
 export default async function EquipamentosPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // RLS: getPools only returns pools the user can read (own or shared)
-  const pool = (await getPools()).find((p) => p.id === id);
+  // Everything starts with the id from the URL, together: for a pool the user can't
+  // see, RLS returns nothing and the page is a 404 anyway
+  const [pools, equipment, logs, access] = await Promise.all([
+    getPools(),
+    getEquipment(id),
+    getEquipment(id).then((eq) => getEquipmentLogs(eq.map((e) => e.id))),
+    getPoolAccess(id),
+  ]);
+  const pool = pools.find((p) => p.id === id);
   if (!pool) notFound();
 
-  const equipment = await getEquipment(pool.id);
-  const logs = await getEquipmentLogs(equipment.map((e) => e.id));
   const today = getTodayBrazil();
-  const access = await getPoolAccess(pool.id);
   const writable = canWrite(access);
 
   return (

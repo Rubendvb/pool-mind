@@ -3,13 +3,14 @@ import { redirect } from "next/navigation";
 import { BudgetForm } from "@/components/pro/BudgetForm";
 import { ProHeader } from "@/components/pro/ProHeader";
 import { getClients } from "@/lib/supabase/queries";
-import { getProContext } from "@/lib/supabase/proContext";
+import { forActiveOrg, getProContext } from "@/lib/supabase/proContext";
 
 export default async function NovoOrcamentoPage({ searchParams }: { searchParams: Promise<{ cliente?: string }> }) {
-  const ctx = await getProContext();
-  if (!ctx?.isAdmin) redirect("/pro");
   const { cliente } = await searchParams;
-  const clients = ((await getClients(ctx.org.id)) ?? []).filter((c) => !c.archived_at);
+  // Starts with the company in the cookie, together with getProContext
+  const [ctx, allClients] = await Promise.all([getProContext(), forActiveOrg((orgId) => getClients(orgId))]);
+  if (!ctx?.isAdmin) redirect("/pro");
+  const clients = (allClients ?? []).filter((c) => !c.archived_at);
 
   return (
     <main className="pb-24 max-w-lg mx-auto w-full">

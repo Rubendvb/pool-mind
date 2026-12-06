@@ -13,7 +13,7 @@ PWA de controle químico e manutenção de piscinas. Permite registrar mediçõe
 | Estilo | Tailwind CSS v4 — CSS-first com `@theme` |
 | Banco | Supabase (PostgreSQL) com Row Level Security |
 | Auth | Supabase Auth — e-mail/senha com callback em `/auth/callback` |
-| Deploy | — (não configurado ainda) |
+| Deploy | Vercel em `cle1` (Cleveland), mesma área do Supabase (`us-east-2`, Ohio): manter as duas juntas (`vercel.json`) |
 
 ---
 
@@ -159,7 +159,7 @@ Cada recomendação traz `effect` (parâmetro corrigido) e `requiresRetest` (dos
 
 `lsi.ts` — `calcLsi`: índice de Langelier (forma simplificada de pHs) com a alcalinidade de carbonato de `carbonate.ts` (`carbonateAlkalinityPpm`, o CYA reduz o índice), TDS assumido (`TYPICAL_TDS`) e faixa `lsi` em `ranges.ts`. Sem dureza ou temperatura da água → `missing`, sem número. Só informativo (`LsiCard` no Início, texto por revestimento: no vinil/fibra a água levemente corrosiva não fala de rejunte e usa tom neutro): nunca entra na dosagem. A dureza do app é tratada como dureza cálcica
 
-`cya.ts` — `estimateCya`: CYA adicionado por aplicações de tricloro/dicloro/estabilizante desde a última medição de CYA (atribuídas à piscina via `measurement_id`). Só informativo: nunca entra na dosagem.
+`cya.ts` — `estimateCya`: CYA adicionado por aplicações de tricloro/dicloro/estabilizante desde a última medição de CYA (atribuídas à piscina via `measurement_id`). Só informativo: nunca entra na dosagem. Entradas via `getCyaInputs` (última medição de CYA + aplicações da janela de 180 dias numa só ida ao banco; `estimateCya` descarta o que veio antes da medição)
 
 **Regras:**
 - Nunca devolver quantidade sem fórmula e dados suficientes: retornar `amount: 0` + `blockedReason` (ex.: cloro sem % de cloro ativo; produto de pH sem referência/regra; alcalinidade baixa demais para o modelo de pH).
@@ -180,13 +180,13 @@ Cada recomendação traz `effect` (parâmetro corrigido) e `requiresRetest` (dos
 - Sempre via `@/lib/supabase/queries` (pasta `src/lib/supabase/queries/`, um arquivo por domínio + `index.ts`)
 - `getPool()` devolve a **piscina ativa** (cookie `active_pool_id`, validado contra as piscinas do usuário; senão a mais antiga). `getPools()` lista todas. Trocar a ativa: `setActivePool` em `src/app/(app)/piscinas/actions.ts`
 - Nunca filtrar piscina por `user_id` (piscinas podem ser compartilhadas): RLS limita a leitura; antes de gravar, Server Actions chamam `requirePoolAccess(supabase, poolId, "write" | "manage")` (`src/lib/supabase/access.ts`) — um UPDATE barrado pela RLS afeta 0 linhas sem erro
-- Dados da empresa (Fase 13): `requireOrgRole(supabase, orgId, STAFF_ROLES | ADMIN_ROLES)` antes de gravar; páginas `/pro` usam `getProContext()` (`src/lib/supabase/proContext.ts`, empresa ativa no cookie `active_org_id`)
+- Dados da empresa (Fase 13): `requireOrgRole(supabase, orgId, STAFF_ROLES | ADMIN_ROLES)` antes de gravar; páginas `/pro` usam `getProContext()` (`src/lib/supabase/proContext.ts`, empresa ativa no cookie `active_org_id`); leituras da empresa via `forActiveOrg((orgId, userId) => ...)` no mesmo `Promise.all` do `getProContext()` (começa com o id do cookie; o `ProHeader` grava o cookie com `RememberActiveOrg` quando falta)
 - Produtos para doses: sempre `productsForPool()`/`getProductsForPool(pool.organization_id)`; `getProducts()` traz só os pessoais e `getVisibleProducts()` traz tudo o que a RLS permite (só para buscar por id). Nunca filtrar produto por `user_id`
 - Tabelas com UPDATE por coluna: não usar `upsert` (tentaria alterar a chave); fazer update e, se não alterou nenhuma linha, insert. Listas que somam dinheiro usam `fetchAll` (o PostgREST corta em 1000 linhas)
 - UI: `getPoolAccess(poolId)` / `getPoolAccessMap()` + `canWrite`/`canManage` de `@/lib/sharing` para esconder ações; `<SharedPoolNotice>` nas páginas da piscina
 - Funções de leitura usam `cache()` do React para deduplicação por request
 - Mutações (insert/update) chamam `revalidatePath()` para invalidar o cache
-- Desempenho: usuário em leituras via `getCurrentUser()` (`src/lib/supabase/user.ts`, `getClaims()`: local com chaves JWT assimétricas); Server Actions e route handlers continuam com `getUser()`. Consultas independentes sempre no mesmo `Promise.all` (dependente da piscina: `getPool().then(...)`; páginas com `ActivePoolSwitcher` já carregam `getPoolAccessMap()` e `getMyOrganizations()` nele). Exceção: em `/plano`, `getCarryOverSteps` roda **depois** de `getActivePlan` (intervalo ácido ↔ cloro)
+- Desempenho: usuário em leituras via `getCurrentUser()` (`src/lib/supabase/user.ts`, `getClaims()`: local com chaves JWT assimétricas); Server Actions e route handlers continuam com `getUser()`. Consultas independentes sempre no mesmo `Promise.all` (dependente da piscina ativa: `forActivePool((id) => ...)`, que já começa com o id do cookie e só usa o resultado se `getPool()` confirmar a mesma piscina; leituras feitas por componentes abaixo da página: `preloadActivePool`; páginas `/piscinas/[id]/*` e detalhes `[id]` começam tudo pelo id da URL, junto com a checagem; páginas com `ActivePoolSwitcher` já carregam `getPoolAccessMap()` e `getMyOrganizations()` nele, e ele grava o cookie com `RememberActivePool` quando o aparelho não tem um válido). Exceção: em `/plano`, `getCarryOverSteps` roda **depois** de `getActivePlan` (intervalo ácido ↔ cloro)
 - `staleTimes.dynamic = 30` (`next.config.ts`): abas vistas há menos de 30 s vêm da memória do navegador. Toda mutação precisa de `revalidatePath()` ou, via `fetch`, de `router.refresh()`
 
 **Validação:**

@@ -6,13 +6,17 @@ import { primaryButton } from "@/components/pro/styles";
 import { budgetNumber, formatDay, isBudgetExpired } from "@/lib/erp";
 import { formatCurrency } from "@/lib/finance";
 import { getBudgets, getClients } from "@/lib/supabase/queries";
-import { getProContext } from "@/lib/supabase/proContext";
+import { forActiveOrg, getProContext } from "@/lib/supabase/proContext";
 import { getTodayBrazil } from "@/lib/utils/date";
 
 export default async function OrcamentosPage() {
-  const ctx = await getProContext();
-  if (!ctx?.isAdmin) redirect("/pro");
-  const [budgets, clients] = await Promise.all([getBudgets(ctx.org.id), getClients(ctx.org.id)]);
+  // Starts with the company in the cookie, together with getProContext (RLS: admins only)
+  const [ctx, data] = await Promise.all([
+    getProContext(),
+    forActiveOrg((orgId) => Promise.all([getBudgets(orgId), getClients(orgId)])),
+  ]);
+  if (!ctx?.isAdmin || !data) redirect("/pro");
+  const [budgets, clients] = data;
   const today = getTodayBrazil();
   const clientName = (id: string) => clients?.find((c) => c.id === id)?.name ?? "Cliente";
   const newButton = (

@@ -8,7 +8,7 @@ import { StatusDot } from "@/components/ui/StatusBadge";
 import { NewMeasurementButton } from "@/components/measurements/NewMeasurementButton";
 import { DeleteMeasurementButton } from "@/components/measurements/DeleteMeasurementButton";
 import { EditMeasurementButton } from "@/components/measurements/EditMeasurementButton";
-import { getMyOrganizations, getPool, getPoolAccess, getPoolAccessMap, getPools, getMeasurements, getPhotoUrls } from "@/lib/supabase/queries";
+import { forActivePool, getMyOrganizations, getPool, getPoolAccess, getPoolAccessMap, getPools, getMeasurements, getPhotoUrls } from "@/lib/supabase/queries";
 import { canManage, canWrite } from "@/lib/sharing";
 import { SharedPoolNotice } from "@/components/pools/SharedPoolNotice";
 import { ActivePoolSwitcher } from "@/components/pools/ActivePoolSwitcher";
@@ -29,7 +29,7 @@ export default async function MedicoesPage({
   const [pool, pools, allFetched] = await Promise.all([
     getPool(),
     getPools(),
-    getPool().then((p) => (p ? getMeasurements(p.id, limit + 1) : [])),
+    forActivePool((id) => getMeasurements(id, limit + 1)).then((m) => m ?? []),
     // Reused by getPoolAccess below and by ActivePoolSwitcher
     getPoolAccessMap(),
     getMyOrganizations(),

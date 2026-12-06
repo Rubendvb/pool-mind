@@ -43,9 +43,12 @@ describe("PoolLocationForm: localização do aparelho", () => {
     render(<PoolLocationForm poolId="p" current={null} />);
     expect(getCurrentPosition).not.toHaveBeenCalled();
     await locate();
-    expect(actions.setPoolLocation.mock.calls).toEqual([
-      ["p", { label: "Campinas, São Paulo, BR", latitude: -22.91, longitude: -47.06 }],
-    ]);
+    // The place name's parser loads on demand (geolocation-client.ts): wait for it
+    await waitFor(() =>
+      expect(actions.setPoolLocation.mock.calls).toEqual([
+        ["p", { label: "Campinas, São Paulo, BR", latitude: -22.91, longitude: -47.06 }],
+      ])
+    );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const params = new URL(fetchMock.mock.calls[0][0]).searchParams;
     expect(Object.fromEntries(params)).toEqual({ latitude: "-22.91", longitude: "-47.06", localityLanguage: "pt" });

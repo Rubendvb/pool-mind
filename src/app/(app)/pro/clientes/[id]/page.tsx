@@ -11,18 +11,22 @@ import {
 } from "@/components/pro/CrmForms";
 import { whatsappUrl } from "@/lib/fieldService";
 import { getClient, getProperties } from "@/lib/supabase/queries";
-import { getLabeledPools, getProContext } from "@/lib/supabase/proContext";
+import { getLabeledPools, forActiveOrg, getProContext } from "@/lib/supabase/proContext";
 import { idSchema } from "@/lib/validation/common";
 
 export default async function ClientePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!idSchema.safeParse(id).success) notFound();
-  const ctx = await getProContext();
-  if (!ctx) redirect("/pro");
-  const client = await getClient(id);
+  // The client and the company's lists load together with the company (RLS limits all of them)
+  const [ctx, client, lists] = await Promise.all([
+    getProContext(),
+    getClient(id),
+    forActiveOrg((orgId) => Promise.all([getProperties(orgId), getLabeledPools(orgId)])),
+  ]);
+  if (!ctx || !lists) redirect("/pro");
   if (!client || client.organization_id !== ctx.org.id) notFound();
 
-  const [properties, pools] = await Promise.all([getProperties(ctx.org.id), getLabeledPools(ctx.org.id)]);
+  const [properties, pools] = lists;
   const mine = properties.filter((p) => p.client_id === client.id);
   const unlinked = pools.filter((p) => !p.property_id);
 

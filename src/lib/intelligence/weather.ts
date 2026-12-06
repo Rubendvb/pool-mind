@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { HEAVY_RAIN_MM, HIGH_UV, HOT_DAY_C } from "./references";
+import { roundCoordinate } from "./coords";
 
 // ─── Weather (Open-Meteo) ───────────────────────────────────────────────────
 // Pure part: reads the API answer and decides the alerts. They are reminders to
@@ -75,8 +76,7 @@ export interface City {
   longitude: number;
 }
 
-/** ~1 km: enough for a forecast, doesn't point to a home */
-export const roundCoordinate = (n: number) => Math.round(n * 100) / 100;
+export { roundCoordinate };
 
 const geocodingSchema = z.object({
   // Absent when nothing is found

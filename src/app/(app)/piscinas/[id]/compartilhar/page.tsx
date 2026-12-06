@@ -9,15 +9,19 @@ import { formatDateTimeBR } from "@/lib/utils/date";
 
 export default async function CompartilharPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const pool = (await getPools()).find((p) => p.id === id);
+  // Starts with the id from the URL, all at once (404 when the pool isn't visible).
+  // Pending invitations are visible to managers only (RLS): the list is shown to them only
+  const [pools, access, members, pending] = await Promise.all([
+    getPools(),
+    getPoolAccess(id),
+    getPoolMembers(id),
+    getPendingInvitations(id),
+  ]);
+  const pool = pools.find((p) => p.id === id);
   if (!pool) notFound();
 
-  const access = await getPoolAccess(pool.id);
   const manager = canManage(access);
-  const [members, invitations] = await Promise.all([
-    getPoolMembers(pool.id),
-    manager ? getPendingInvitations(pool.id) : Promise.resolve([]),
-  ]);
+  const invitations = manager ? pending : [];
 
   return (
     <main className="pb-24 max-w-lg mx-auto w-full">

@@ -2,14 +2,17 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Header } from "@/components/layout/Header";
 import { DiagnosisWizard } from "@/components/diagnosis/DiagnosisWizard";
-import { getActivePlan, getMeasurements, getPool } from "@/lib/supabase/queries";
+import { forActivePool, getActivePlan, getMeasurements, getPool } from "@/lib/supabase/queries";
 import type { Measurement } from "@/types";
 
 export default async function DiagnosticoPage() {
-  const pool = await getPool();
-  if (!pool) redirect("/");
+  const [pool, loaded] = await Promise.all([
+    getPool(),
+    forActivePool((id) => Promise.all([getMeasurements(id, 1), getActivePlan(id)])),
+  ]);
+  if (!pool || !loaded) redirect("/");
 
-  const [measurements, plan] = await Promise.all([getMeasurements(pool.id, 1), getActivePlan(pool.id)]);
+  const [measurements, plan] = loaded;
   const hasPendingChlorineStep =
     plan?.steps.some((s) => s.effect === "chlorine" && s.status === "pending") ?? false;
 

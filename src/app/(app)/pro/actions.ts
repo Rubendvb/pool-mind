@@ -59,6 +59,19 @@ export async function renameCompany(orgId: string, formData: FormData) {
   revalidatePath("/pro", "layout");
 }
 
+/**
+ * Saves in the cookie the company getProContext() already chose when the device had
+ * none (or a stale one), so the next /pro pages start its reads early (forActiveOrg).
+ * Nothing on screen changes: no revalidation.
+ */
+export async function rememberActiveOrg(orgId: string): Promise<void> {
+  const id = parse(idSchema, orgId);
+  if (!id.ok) return;
+  const supabase = await createClient();
+  const role = await requireOrgRole(supabase, id.data, STAFF_ROLES);
+  if (role.ok) await saveActiveOrg(id.data);
+}
+
 export async function setActiveOrg(orgId: string) {
   const id = parse(idSchema, orgId);
   if (!id.ok) return { error: id.error };

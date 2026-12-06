@@ -15,14 +15,22 @@ import { FILTER_CLEANING_KINDS, pressureStatus } from "@/lib/equipment";
 export default async function PiscinaDetalhesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // RLS: getPools only returns pools the user can read (own or shared)
-  const pool = (await getPools()).find((p) => p.id === id);
+  // Everything starts with the id from the URL, together: for a pool the user can't
+  // see, RLS returns nothing and the page is a 404 anyway
+  const filtersOf = (equipment: Awaited<ReturnType<typeof getEquipment>>) => equipment.filter((e) => e.kind === "filter");
+  const [pools, equipment, access, visits, logs] = await Promise.all([
+    getPools(),
+    getEquipment(id),
+    getPoolAccess(id),
+    // Visits exist only for company pools (Fase 13); the customer sees them through a read share
+    getPoolVisits(id, 5),
+    getEquipment(id).then((eq) => getEquipmentLogs(filtersOf(eq).map((f) => f.id))),
+  ]);
+  const pool = pools.find((p) => p.id === id);
   if (!pool) notFound();
 
-  // Visits exist only for company pools (Fase 13); the customer sees them through a read share
-  const [equipment, access, visits] = await Promise.all([getEquipment(pool.id), getPoolAccess(pool.id), getPoolVisits(pool.id, 5)]);
   const manager = canManage(access);
-  const filters = equipment.filter((e) => e.kind === "filter");
-  const logs = await getEquipmentLogs(filters.map((f) => f.id));
+  const filters = filtersOf(equipment);
   const filtersToClean = filters.filter((f) => {
     const latest = logs.pressure.find((l) => l.equipment_id === f.id);
     const cleaning = logs.maintenance.find(

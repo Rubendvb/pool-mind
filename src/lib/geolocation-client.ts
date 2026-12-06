@@ -1,4 +1,5 @@
-import { parsePlaceName, roundCoordinate, type City } from "@/lib/intelligence";
+import { roundCoordinate } from "@/lib/intelligence/coords";
+import type { City } from "@/lib/intelligence";
 import { BROWSER_PLACE_NAME_ORIGIN } from "@/lib/security/headers";
 
 /** Saved as the label only when the place's name can't be found */
@@ -31,7 +32,10 @@ async function fetchPlaceName(latitude: number, longitude: number): Promise<stri
       credentials: "omit",
       referrerPolicy: "no-referrer",
     });
-    return res.ok ? parsePlaceName(await res.json()) : null;
+    if (!res.ok) return null;
+    // The answer's validation (zod) loads only here, not with every page that has the form
+    const { parsePlaceName } = await import("@/lib/intelligence/weather");
+    return parsePlaceName(await res.json());
   } catch {
     return null;
   }

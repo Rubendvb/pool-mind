@@ -1,5 +1,6 @@
 import { PoolSwitcher } from "./PoolSwitcher";
-import { getMyOrganizations, getPoolAccessMap } from "@/lib/supabase/queries";
+import { RememberActivePool } from "./RememberActivePool";
+import { getActivePoolHint, getMyOrganizations, getPoolAccessMap } from "@/lib/supabase/queries";
 
 /**
  * PoolSwitcher with shared pools marked and, when the user also works for a
@@ -12,7 +13,7 @@ export async function ActivePoolSwitcher({
   pools: { id: string; name: string; organization_id?: string }[];
   activeId: string;
 }) {
-  const [access, orgs] = await Promise.all([getPoolAccessMap(), getMyOrganizations()]);
+  const [access, orgs, hint] = await Promise.all([getPoolAccessMap(), getMyOrganizations(), getActivePoolHint()]);
   const sharedIds = access ? pools.filter((p) => access[p.id] && access[p.id] !== "manage").map((p) => p.id) : [];
   const groupOf = Object.fromEntries(
     pools.map((p) => {
@@ -20,5 +21,10 @@ export async function ActivePoolSwitcher({
       return [p.id, !org ? "Compartilhadas comigo" : org.kind === "personal" ? "Minhas piscinas" : org.name];
     })
   );
-  return <PoolSwitcher pools={pools} activeId={activeId} sharedIds={sharedIds} groupOf={groupOf} />;
+  return (
+    <>
+      <PoolSwitcher pools={pools} activeId={activeId} sharedIds={sharedIds} groupOf={groupOf} />
+      {hint !== activeId && <RememberActivePool poolId={activeId} />}
+    </>
+  );
 }
