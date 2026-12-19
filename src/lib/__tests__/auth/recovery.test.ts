@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createRecoveryToken, hasRecoveryGrant } from "@/lib/auth/recovery";
+import { authCallbackUrl, createRecoveryToken, hasRecoveryGrant, siteUrl } from "@/lib/auth/recovery";
 
 const NOW = 1_800_000_000_000;
 
@@ -60,5 +60,25 @@ describe("prova de link de recuperação", () => {
     vi.stubEnv("AUTH_RECOVERY_SECRET", "");
     expect(createRecoveryToken("u1", NOW)).toBeNull();
     expect(hasRecoveryGrant(token, "u1", NOW)).toBe(false);
+  });
+});
+
+describe("endereço dos links do e-mail", () => {
+  it("usa NEXT_PUBLIC_SITE_URL quando configurado", () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "http://localhost:3001");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "pool.example.com");
+    expect(authCallbackUrl("/redefinir-senha")).toBe("http://localhost:3001/auth/callback?next=%2Fredefinir-senha");
+  });
+
+  it("sem a variável, usa o domínio de produção da Vercel", () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "pool.example.com");
+    expect(authCallbackUrl("/")).toBe("https://pool.example.com/auth/callback");
+  });
+
+  it("sem nenhuma das duas, usa o endereço local padrão", () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    expect(siteUrl()).toBe("http://localhost:3000");
   });
 });

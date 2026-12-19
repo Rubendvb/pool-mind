@@ -22,7 +22,7 @@ PWA de controle químico e manutenção de piscinas. Permite registrar mediçõe
 ```
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
-NEXT_PUBLIC_SITE_URL=http://localhost:3000   # usado no emailRedirectTo do signup
+NEXT_PUBLIC_SITE_URL=http://localhost:3000   # base dos links de e-mail (cadastro e senha); sem ela: VERCEL_PROJECT_PRODUCTION_URL, depois localhost:3000 (`siteUrl()`)
 OPEN_METEO_API_KEY= / OPEN_METEO_FORECAST_URL= / OPEN_METEO_GEOCODING_URL=   # opcionais (plano pago)
 ```
 

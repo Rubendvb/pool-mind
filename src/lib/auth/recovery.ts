@@ -20,9 +20,22 @@ export const recoveryCookieOptions = {
   maxAge: RECOVERY_MAX_AGE_SECONDS,
 };
 
+/**
+ * Base address of the e-mail links: NEXT_PUBLIC_SITE_URL, else the production domain
+ * Vercel provides (VERCEL_PROJECT_PRODUCTION_URL, without protocol), else local dev.
+ * Never the request's Host header: a forged one would point the e-mail elsewhere.
+ */
+export function siteUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (configured) return configured;
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercel) return `https://${vercel}`;
+  return "http://localhost:3000";
+}
+
 /** Where the e-mail links land (sign-up confirmation and password recovery) */
 export function authCallbackUrl(next: string): string {
-  const callback = new URL("/auth/callback", process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000");
+  const callback = new URL("/auth/callback", siteUrl());
   if (next !== "/") callback.searchParams.set("next", next);
   return callback.toString();
 }

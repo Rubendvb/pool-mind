@@ -9,6 +9,7 @@ interface AuthErrorLike {
 
 const LINK_EXPIRED = "O link expirou, já foi usado ou foi aberto em outro navegador. Peça um novo.";
 const TOO_MANY = "Muitas tentativas. Aguarde alguns minutos e tente de novo.";
+const UNREACHABLE = "Não foi possível conectar ao serviço de login. Verifique a conexão e tente de novo.";
 
 const MESSAGES: Record<string, string> = {
   invalid_credentials: "E-mail ou senha incorretos.",
@@ -36,6 +37,8 @@ export function authErrorMessage(error: AuthErrorLike | null | undefined, fallba
   if (!error) return fallback;
   if (error.code && MESSAGES[error.code]) return MESSAGES[error.code];
   if (error.status === 429) return TOO_MANY;
+  // supabase-js answers status 0 when the request never reached Supabase (DNS, offline)
+  if (error.status === 0) return UNREACHABLE;
   return fallback;
 }
 

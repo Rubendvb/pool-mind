@@ -25,6 +25,13 @@ describe("authErrorMessage", () => {
     expect(authErrorMessage({ status: 429 })).toMatch(/Muitas tentativas/);
   });
 
+  it("sem resposta do Supabase (status 0: DNS, sem internet) → mensagem de conexão, não a padrão", () => {
+    const err = { status: 0, message: "fetch failed" };
+    expect(authErrorMessage(err, "Não foi possível enviar o e-mail agora.")).toBe(
+      "Não foi possível conectar ao serviço de login. Verifique a conexão e tente de novo."
+    );
+  });
+
   it("aceita mensagem padrão do chamador", () => {
     expect(authErrorMessage({ status: 500 }, "Outra")).toBe("Outra");
     expect(authErrorMessage(null)).toBe(AUTH_FALLBACK);
