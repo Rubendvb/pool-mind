@@ -1,5 +1,5 @@
 "use client";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useId } from "react";
 import { useRouter } from "next/navigation";
 import {
   calcRectangular,
@@ -32,11 +32,13 @@ function NumInput({
   placeholder: string;
   unit?: string;
 }) {
+  const fieldId = useId();
   return (
     <div className="flex flex-col gap-1">
-      <label className="text-xs text-ocean-400 font-medium">{label}</label>
+      <label htmlFor={fieldId} className="text-xs text-ocean-400 font-medium">{label}</label>
       <div className="relative">
         <input
+          id={fieldId}
           type="number"
           inputMode="decimal"
           min="0"
@@ -223,7 +225,7 @@ export function PoolVolumeCalculator({ pool, pools = [] }: { pool: Pool | null; 
         {/* Depth */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-xs text-ocean-400 font-medium">Profundidade</label>
+            <p className="text-xs text-ocean-400 font-medium">Profundidade</p>
             <button
               onClick={() =>
                 setDepthMode(depthMode === "single" ? "variable" : "single")

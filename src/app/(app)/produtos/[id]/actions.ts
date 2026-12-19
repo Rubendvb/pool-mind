@@ -5,6 +5,7 @@ import { convertQuantity } from "@/lib/finance";
 import { idSchema, parse, parseForm } from "@/lib/validation/common";
 import { lotAdjustSchema, lotLabelSchema, stockEntrySchema } from "@/lib/validation/schemas";
 import { log } from "@/lib/logger";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 // Stock (Fase 14). Every change goes through a database function that checks
 // the permission (owner, or admin of the company) and writes the movement.
@@ -18,7 +19,7 @@ function revalidateStock() {
 function stockError(action: string, userId: string, error: { code?: string; message: string }) {
   log({ level: "error", action, userId, error: error.message });
   if (error.code === "PGRST202") return { error: "Recurso indisponível: aplique a migration 019_erp.sql." };
-  return { error: error.message };
+  return { error: dbErrorMessage(error) };
 }
 
 export async function addStockEntry(productId: string, formData: FormData) {

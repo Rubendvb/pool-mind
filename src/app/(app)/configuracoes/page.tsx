@@ -22,12 +22,15 @@ export default async function ConfiguracoesPage() {
               <p className="text-sm text-white mt-0.5">{user?.email ?? "—"}</p>
             </div>
             <div className="border-t border-white/10" />
-            <div>
-              <p className="text-xs text-ocean-400 font-medium mb-1">Senha</p>
-              <p className="text-xs text-ocean-400/60">
-                Para alterar sua senha, saia e use a opção &quot;Esqueci minha senha&quot; na tela de login.
-              </p>
-            </div>
+            <Link href="/redefinir-senha" className="flex items-center justify-between hover:opacity-80 transition-opacity">
+              <div>
+                <p className="text-sm font-medium text-white">Alterar senha</p>
+                <p className="text-xs text-ocean-400/60 mt-0.5">
+                  Confirmação pelo e-mail da conta; encerra as sessões nos outros aparelhos
+                </p>
+              </div>
+              <span className="text-ocean-400" aria-hidden>›</span>
+            </Link>
           </div>
         </section>
 

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useId } from "react";
 import { calcDosages } from "@/lib/chemistry";
 import type { Pool, Product, DosageRecommendation, Measurement } from "@/types";
 import { DosageDetailsView, DosageWarnings } from "@/components/dashboard/DosageDetailsView";
@@ -30,11 +30,13 @@ function NumInput({
   step?: string;
   unit?: string;
 }) {
+  const fieldId = useId();
   return (
     <div className="flex flex-col gap-1">
-      <label className="text-xs text-ocean-400 font-medium">{label}</label>
+      <label htmlFor={fieldId} className="text-xs text-ocean-400 font-medium">{label}</label>
       <div className="relative">
         <input
+          id={fieldId}
           type="number"
           inputMode="decimal"
           min="0"

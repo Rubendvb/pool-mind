@@ -5,6 +5,7 @@ import { ADMIN_ROLES, requireOrgRole } from "@/lib/supabase/access";
 import { idSchema, optionalIdSchema, parse, parseForm } from "@/lib/validation/common";
 import { clientSchema, propertySchema } from "@/lib/validation/schemas";
 import { log } from "@/lib/logger";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -32,7 +33,7 @@ export async function createClientRecord(orgId: string, formData: FormData) {
     .single();
   if (error || !data) {
     log({ level: "error", action: "createClient", userId: access.userId, error: error?.message });
-    return { error: error?.message ?? "Não foi possível cadastrar o cliente" };
+    return { error: dbErrorMessage(error, "Não foi possível cadastrar o cliente") };
   }
   revalidatePath("/pro/clientes");
   return { id: data.id };
@@ -51,7 +52,7 @@ export async function updateClientRecord(clientId: string, formData: FormData) {
   if (!access.ok) return { error: access.error };
 
   const { data, error } = await supabase.from("clients").update(input.data).eq("id", id.data).select("id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: "Cliente não encontrado" };
   revalidatePath("/pro/clientes");
   revalidatePath(`/pro/clientes/${id.data}`);
@@ -72,7 +73,7 @@ export async function setClientArchived(clientId: string, archived: boolean) {
     .from("clients")
     .update({ archived_at: archived ? new Date().toISOString() : null })
     .eq("id", id.data);
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   revalidatePath("/pro/clientes");
   revalidatePath(`/pro/clientes/${id.data}`);
 }
@@ -93,7 +94,7 @@ export async function createProperty(clientId: string, formData: FormData) {
   const { error } = await supabase
     .from("properties")
     .insert({ client_id: id.data, created_by: access.userId, ...input.data });
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   revalidatePath(`/pro/clientes/${id.data}`);
 }
 
@@ -114,7 +115,7 @@ export async function updateProperty(propertyId: string, formData: FormData) {
   if (!access.ok) return { error: access.error };
 
   const { error } = await supabase.from("properties").update(input.data).eq("id", id.data);
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   revalidatePath(`/pro/clientes/${prop.client_id}`);
 }
 
@@ -139,7 +140,7 @@ export async function linkPoolToProperty(poolId: string, propertyId: string | nu
     .update({ property_id: property.data })
     .eq("id", pool.data)
     .select("id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: "Piscina não encontrada" };
   revalidatePath("/pro/clientes", "layout");
 }

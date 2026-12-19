@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ADMIN_ROLES, requireOrgRole } from "@/lib/supabase/access";
 import { idSchema, optionalDate, parse, parseForm } from "@/lib/validation/common";
 import { contractSchema, costSettingsSchema, visitFinancialsSchema } from "@/lib/validation/schemas";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 // Money of the company: owners/admins only (RLS, migration 019). The tables
 // allow UPDATE of some columns only, so there is no upsert (it would try to
@@ -25,12 +26,12 @@ export async function saveCostSettings(orgId: string, formData: FormData) {
     .update({ ...input.data, updated_at: new Date().toISOString() })
     .eq("organization_id", org.data)
     .select("organization_id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data.length) {
     const { error: insertError } = await supabase
       .from("org_cost_settings")
       .insert({ organization_id: org.data, ...input.data });
-    if (insertError) return { error: insertError.message };
+    if (insertError) return { error: dbErrorMessage(insertError) };
   }
   revalidatePath("/pro/financeiro", "layout");
 }
@@ -57,7 +58,7 @@ export async function saveVisitFinancials(visitId: string, formData: FormData) {
     .update(input.data)
     .eq("visit_id", id.data)
     .select("visit_id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data.length) {
     // Finished before migration 019: no row yet (company and client come from the trigger)
     const { error: insertError } = await supabase.from("visit_financials").insert({
@@ -65,7 +66,7 @@ export async function saveVisitFinancials(visitId: string, formData: FormData) {
       organization_id: visit.organization_id,
       ...input.data,
     });
-    if (insertError) return { error: insertError.message };
+    if (insertError) return { error: dbErrorMessage(insertError) };
   }
   revalidatePath("/pro/financeiro", "layout");
 }
@@ -88,7 +89,7 @@ export async function createContract(clientId: string, formData: FormData) {
     created_by: access.userId,
     ...input.data,
   });
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   revalidatePath("/pro", "layout");
 }
 
@@ -122,7 +123,7 @@ export async function setContractEnd(contractId: string, formData: FormData) {
     .update({ ends_on: end.data })
     .eq("id", id.data)
     .select("id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data.length) return { error: "Contrato não encontrado" };
   revalidatePath("/pro", "layout");
 }
@@ -137,7 +138,7 @@ export async function deleteContract(contractId: string) {
   if (!access.ok) return { error: access.error };
 
   const { data, error } = await supabase.from("service_contracts").delete().eq("id", id.data).select("id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data.length) return { error: "Contrato não encontrado" };
   revalidatePath("/pro", "layout");
 }

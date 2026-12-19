@@ -26,6 +26,8 @@ export function sortDoseTable(points: DoseTablePoint[]): DoseTablePoint[] {
 }
 
 export function interpolateDoseTable(points: DoseTablePoint[], reading: number): DoseTableResult {
+  // A non-finite reading matches no segment and used to fall through to the last dose
+  if (!Number.isFinite(reading)) return { ok: false, error: "OUT_OF_RANGE" };
   const t = sortDoseTable(points);
   const first = t[0];
   const last = t[t.length - 1];

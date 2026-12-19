@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useId } from "react";
 
 type ProportionType = "direct" | "inverse";
 
@@ -34,6 +34,7 @@ const inputClass =
   "glass flex-1 min-w-0 px-3 py-2 text-sm rounded-xl outline-none text-white placeholder-ocean-400/40 focus:ring-1 focus:ring-ocean-500";
 
 export function CompoundRuleOfThreeCalculator() {
+  const fieldId = useId();
   const [reference, setReference] = useState("");
   const [rows, setRows] = useState<Row[]>([
     { id: 1, before: "", after: "", type: "direct" },
@@ -85,11 +86,12 @@ export function CompoundRuleOfThreeCalculator() {
 
       {/* Referência */}
       <div className="glass p-4 flex flex-col gap-2">
-        <label className="text-xs font-bold text-ocean-400 tracking-wider">
+        <label htmlFor={`${fieldId}-reference`} className="text-xs font-bold text-ocean-400 tracking-wider">
           VALOR DE REFERÊNCIA
         </label>
         <div className="flex items-center gap-3">
           <input
+            id={`${fieldId}-reference`}
             type="number"
             inputMode="decimal"
             value={reference}
@@ -104,7 +106,7 @@ export function CompoundRuleOfThreeCalculator() {
       {/* Proporções */}
       <div className="glass p-4 flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <label className="text-xs font-bold text-ocean-400 tracking-wider">PROPORÇÕES</label>
+          <p className="text-xs font-bold text-ocean-400 tracking-wider">PROPORÇÕES</p>
           <div className="flex gap-2 text-xs text-ocean-400/50 mr-6">
             <span className="w-16 text-center">Antes</span>
             <span className="w-16 text-center">Depois</span>

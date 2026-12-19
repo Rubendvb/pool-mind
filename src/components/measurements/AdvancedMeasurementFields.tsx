@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { Measurement } from "@/types";
 
 const inputClass =
@@ -14,6 +15,7 @@ const FIELDS = [
  * editing a measurement never wipes values saved earlier.
  */
 export function AdvancedMeasurementFields({ measurement }: { measurement?: Measurement }) {
+  const fieldId = useId();
   const hasValues =
     measurement != null &&
     [measurement.total_chlorine, measurement.cya, measurement.temperature].some((v) => v != null);
@@ -29,8 +31,9 @@ export function AdvancedMeasurementFields({ measurement }: { measurement?: Measu
       <div className="grid grid-cols-2 gap-3 mt-2">
         {FIELDS.map((f) => (
           <div key={f.name} className="flex flex-col gap-1">
-            <label className="text-xs text-ocean-400 font-medium">{f.label}</label>
+            <label htmlFor={`${fieldId}-${f.name}`} className="text-xs text-ocean-400 font-medium">{f.label}</label>
             <input
+              id={`${fieldId}-${f.name}`}
               name={f.name}
               type="number"
               min={f.min}

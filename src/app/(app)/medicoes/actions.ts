@@ -6,6 +6,7 @@ import { idSchema, parse, parseForm } from "@/lib/validation/common";
 import { measurementSchema, newMeasurementSchema } from "@/lib/validation/schemas";
 import { isOwnPhotoPath } from "@/lib/photos";
 import { requirePoolAccess } from "@/lib/supabase/access";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -48,7 +49,7 @@ export async function deleteMeasurement(id: string) {
 
   if (error) {
     log({ level: "error", action: "deleteMeasurement", userId: user.id, measurementId: id, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
 
   revalidateMeasurementViews();
@@ -78,7 +79,7 @@ export async function editMeasurement(id: string, formData: FormData) {
 
   if (error) {
     log({ level: "error", action: "editMeasurement", userId: user.id, measurementId: id, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
 
   revalidateMeasurementViews();
@@ -118,7 +119,7 @@ export async function addMeasurement(poolId: string, formData: FormData) {
       .from("pools")
       .update({ volume: pool_volume })
       .eq("id", parsedPoolId.data);
-    if (poolError) return { error: poolError.message };
+    if (poolError) return { error: dbErrorMessage(poolError) };
   }
 
   const { error } = await supabase.from("measurements").insert({
@@ -130,7 +131,7 @@ export async function addMeasurement(poolId: string, formData: FormData) {
 
   if (error) {
     log({ level: "error", action: "addMeasurement", userId: user.id, poolId, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
 
   revalidateMeasurementViews();

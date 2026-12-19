@@ -1,6 +1,7 @@
 import { calcApplicationCost, convertQuantity } from "@/lib/finance";
 import type { Product } from "@/types";
 import type { createClient } from "./server";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -57,6 +58,6 @@ export async function applyProduct(
     p_idempotency_key: input.idempotencyKey,
   });
 
-  if (error || !data) return { error: error?.message ?? "Erro ao registrar a aplicação" };
+  if (error || !data) return { error: dbErrorMessage(error, "Erro ao registrar a aplicação") };
   return { id: data };
 }

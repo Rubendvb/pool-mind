@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import {
   getDosageRulesForProduct,
   addDosageRule,
@@ -48,6 +48,7 @@ interface Props {
 }
 
 export function DosageRulesSection({ productId }: Props) {
+  const fieldId = useId();
   const [rules, setRules] = useState<ProductDosageRule[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -194,8 +195,9 @@ export function DosageRulesSection({ productId }: Props) {
         <div className="flex flex-col gap-3 glass rounded-xl px-3 py-3 border border-white/10">
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1">
-              <label className={labelClass}>Tipo de uso</label>
+              <label htmlFor={`${fieldId}-tipo-de-uso`} className={labelClass}>Tipo de uso</label>
               <select
+                id={`${fieldId}-tipo-de-uso`}
                 value={newType}
                 onChange={(e) => handleTypeChange(e.target.value as DosageUsageType)}
                 className={selectClass}
@@ -208,8 +210,9 @@ export function DosageRulesSection({ productId }: Props) {
               </select>
             </div>
             <div className="flex flex-col gap-1">
-              <label className={labelClass}>Nome da regra</label>
+              <label htmlFor={`${fieldId}-nome-da-regra`} className={labelClass}>Nome da regra</label>
               <input
+                id={`${fieldId}-nome-da-regra`}
                 type="text"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
@@ -243,8 +246,9 @@ export function DosageRulesSection({ productId }: Props) {
           <div className={`grid ${newMode === "fixed" ? "grid-cols-3" : "grid-cols-2"} gap-2`}>
             {newMode === "fixed" && (
               <div className="flex flex-col gap-1">
-                <label className={labelClass}>Quantidade</label>
+                <label htmlFor={`${fieldId}-quantidade`} className={labelClass}>Quantidade</label>
                 <input
+                  id={`${fieldId}-quantidade`}
                   type="number"
                   min="0.001"
                   step="0.001"
@@ -257,8 +261,9 @@ export function DosageRulesSection({ productId }: Props) {
               </div>
             )}
             <div className="flex flex-col gap-1">
-              <label className={labelClass}>Unidade</label>
+              <label htmlFor={`${fieldId}-unidade`} className={labelClass}>Unidade</label>
               <select
+                id={`${fieldId}-unidade`}
                 value={newUnit}
                 onChange={(e) => setNewUnit(e.target.value as ProductUnit)}
                 className={selectClass}
@@ -271,8 +276,9 @@ export function DosageRulesSection({ productId }: Props) {
               </select>
             </div>
             <div className="flex flex-col gap-1">
-              <label className={labelClass}>Por (L)</label>
+              <label htmlFor={`${fieldId}-por-l`} className={labelClass}>Por (L)</label>
               <input
+                id={`${fieldId}-por-l`}
                 type="number"
                 min="1"
                 step="1"
@@ -315,8 +321,9 @@ export function DosageRulesSection({ productId }: Props) {
           )}
 
           <div className="flex flex-col gap-1">
-            <label className={labelClass}>Condição (opcional)</label>
+            <label htmlFor={`${fieldId}-condicao-opcional`} className={labelClass}>Condição (opcional)</label>
             <input
+              id={`${fieldId}-condicao-opcional`}
               type="text"
               value={newCondition}
               onChange={(e) => setNewCondition(e.target.value)}

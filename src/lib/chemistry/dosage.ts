@@ -108,6 +108,24 @@ function baseDetails(
 
 const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
+/**
+ * Decimals kept when rounding a dose up: the resolution is always 1 g / 1 ml, so a
+ * dose in kg or L keeps 3 decimals. Rounding a kg/L dose up to a whole unit would
+ * multiply small doses many times over (0.08 kg → 1 kg).
+ */
+const DOSE_DECIMALS: Record<string, number> = { kg: 3, L: 3 };
+
+/**
+ * Rounds a dose up (never below the computed amount) to 1 g / 1 ml in its own unit.
+ * The tolerance absorbs floating-point noise (e.g. 0.3 × 1000 = 300.00000000000006),
+ * which would otherwise add one whole gram or millilitre.
+ */
+export function roundUpDose(amount: number, unit: string): number {
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  const factor = 10 ** (DOSE_DECIMALS[unit] ?? 0);
+  return Math.ceil(amount * factor - 1e-9) / factor;
+}
+
 // ─── Product helpers (kept from the v1 engine) ──────────────────────────────
 
 function findBestProduct(products: Product[], category: string, today: string): Product | undefined {
@@ -164,7 +182,7 @@ const READING_LABEL: Record<CatalogEffect, string> = {
 function fromRule(rule: ProductDosageRule, p: Product, effect: CatalogEffect, ctx: Ctx): Outcome {
   if (rule.dose_table && rule.dose_table.length >= 2) return fromRuleTable(rule, rule.dose_table, p, effect, ctx);
 
-  const amount = Math.ceil((ctx.volumeLiters / rule.reference_volume_liters) * rule.amount);
+  const amount = roundUpDose((ctx.volumeLiters / rule.reference_volume_liters) * rule.amount, rule.unit);
   return {
     amount,
     unit: rule.unit,
@@ -220,7 +238,7 @@ function fromRuleTable(
   }
   return {
     ...base,
-    amount: Math.ceil((ctx.volumeLiters / rule.reference_volume_liters) * result.amount),
+    amount: roundUpDose((ctx.volumeLiters / rule.reference_volume_liters) * result.amount, rule.unit),
     details: baseDetails(
       "manufacturer_rule",
       `dose da tabela (interpolada na leitura) × volume ÷ ${rule.reference_volume_liters} L`,
@@ -243,11 +261,13 @@ function fromRuleTable(
 }
 
 function fromProductFormula(delta: number, effect: CatalogEffect, p: Product, ctx: Ctx): Outcome {
-  // required = ceil((delta / effect_value) × reference_amount × (volume / reference_liters))
+  // required = (delta / effect_value) × reference_amount × (volume / reference_liters),
+  // in the product's unit, rounded up to 1 g / 1 ml (roundUpDose).
   // delta rounded to 4 decimals to neutralise floating-point noise from subtraction
   const cleanDelta = Math.round(delta * 10000) / 10000;
-  const amount = Math.ceil(
-    (cleanDelta / p.dosage_effect_value!) * p.dosage_reference_amount! * (ctx.volumeLiters / p.dosage_reference_liters!)
+  const amount = roundUpDose(
+    (cleanDelta / p.dosage_effect_value!) * p.dosage_reference_amount! * (ctx.volumeLiters / p.dosage_reference_liters!),
+    p.unit
   );
   return {
     amount,
@@ -314,7 +334,7 @@ function linearDose(o: LinearOpts, ctx: Ctx): Outcome {
   }
 
   return {
-    amount: Math.ceil(raw),
+    amount: roundUpDose(raw, unit),
     unit,
     product: o.productName,
     productId: o.productId,
@@ -396,7 +416,7 @@ function phDose(o: PhOpts, ctx: Ctx): Outcome {
   }
 
   return {
-    amount: Math.ceil(amount),
+    amount: roundUpDose(amount, o.item.unit),
     unit: o.item.unit,
     product: o.productName,
     productId: o.productId,
@@ -496,6 +516,17 @@ function missingPurityReason(effect: CatalogEffect): string {
 
 function resolveDose(o: ResolveOpts, ctx: Ctx): Outcome {
   const p = findBestProduct(ctx.products, EFFECT_CATEGORY[o.effect], ctx.today);
+
+  // Every dose scales with the volume: without a valid one there is no number to give
+  if (!Number.isFinite(ctx.volumeLiters) || ctx.volumeLiters <= 0) {
+    return {
+      amount: 0,
+      unit: p?.unit ?? getCatalogItem(DEFAULT_ITEM[o.effect])!.unit,
+      product: p?.name ?? FALLBACK_NAME[o.effect],
+      productId: p?.id,
+      blockedReason: "Quantidade não calculada: informe o volume da piscina.",
+    };
+  }
 
   if (!p) {
     const item = getCatalogItem(o.defaultItemKey ?? DEFAULT_ITEM[o.effect])!;

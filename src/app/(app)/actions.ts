@@ -6,6 +6,7 @@ import { applyProduct } from "@/lib/supabase/applications";
 import { requirePoolAccess } from "@/lib/supabase/access";
 import { idSchema, parse } from "@/lib/validation/common";
 import { applicationSchema, poolVolumeSchema } from "@/lib/validation/schemas";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 export async function confirmProductApplication(
   productId: string,
@@ -14,7 +15,7 @@ export async function confirmProductApplication(
   measurementId: string | null,
   notes: string | null,
   idempotencyKey: string
-) {
+): Promise<{ id: string } | { error: string }> {
   const input = parse(applicationSchema, {
     productId, quantityUsed, unit, measurementId, notes, idempotencyKey,
   });
@@ -52,7 +53,7 @@ export async function updatePoolVolume(poolId: string, rawVolume: number) {
 
   const { error } = await supabase.from("pools").update({ volume }).eq("id", id.data);
 
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
 
   revalidatePath("/");
   revalidatePath("/insights");

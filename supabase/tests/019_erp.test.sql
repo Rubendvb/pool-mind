@@ -250,6 +250,23 @@ SELECT tests.expect_count('partly unpriced is NULL, never understated',
   $q$SELECT 1 FROM public.product_applications WHERE quantity_used = 450 AND cost IS NULL$q$, 1);
 SELECT tests.login('00000000-0000-0000-0000-0000000000a3');
 SELECT tests.expect_count('admin cannot see personal stock', $q$SELECT 1 FROM public.products WHERE name = 'Pessoal'$q$, 0);
+-- Someone else's personal product: nobody else applies it (not even the owner's own
+-- company admin or technician), and the stock stays as it was
+DO $$
+DECLARE u uuid;
+BEGIN
+  FOREACH u IN ARRAY ARRAY['00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a3',
+                           '00000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-0000000000a5',
+                           '00000000-0000-0000-0000-0000000000a6']::uuid[] LOOP
+    PERFORM tests.login(u);
+    PERFORM tests.expect_error('no apply of a personal product ' || u,
+      $q$SELECT public.apply_product_usage(tests.id('own'), 1, 'g', NULL, NULL, NULL, NULL)$q$, 'sem permissão');
+  END LOOP;
+END $$;
+SELECT tests.login('00000000-0000-0000-0000-0000000000a1');
+SELECT tests.expect_count('personal product: only the owner''s applications',
+  $q$SELECT 1 FROM public.product_applications WHERE product_id = tests.id('own')$q$, 2);
+SELECT tests.expect_value('personal stock unchanged', $q$SELECT quantity FROM public.products WHERE id = tests.id('own')$q$, '50.000');
 SELECT tests.login('00000000-0000-0000-0000-0000000000a1');
 SELECT public.stop_stock_tracking(tests.id('own'));
 SELECT tests.expect_value('not tracked', $q$SELECT quantity FROM public.products WHERE id = tests.id('own')$q$, 'null');

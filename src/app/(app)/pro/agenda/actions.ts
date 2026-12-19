@@ -6,6 +6,7 @@ import { fromLocalInput } from "@/lib/fieldService";
 import { idSchema, optionalIdSchema, parse, parseForm } from "@/lib/validation/common";
 import { visitScheduleSchema } from "@/lib/validation/schemas";
 import { log } from "@/lib/logger";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -47,7 +48,7 @@ export async function scheduleVisit(formData: FormData) {
     .single();
   if (error || !data) {
     log({ level: "error", action: "scheduleVisit", userId: access.userId, error: error?.message });
-    return { error: error?.message ?? "Não foi possível agendar" };
+    return { error: dbErrorMessage(error, "Não foi possível agendar") };
   }
   revalidateAgenda();
   return { id: data.id };
@@ -73,7 +74,7 @@ export async function rescheduleVisit(visitId: string, scheduledFor: string, tec
     .update({ scheduled_for: when, technician_id: tech.data })
     .eq("id", id.data)
     .select("id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: "Atendimento não encontrado" };
   revalidateAgenda(id.data);
 }
@@ -95,7 +96,7 @@ export async function cancelVisit(visitId: string) {
     .eq("id", id.data)
     .neq("status", "done")
     .select("id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: "Atendimento não encontrado" };
   revalidateAgenda(id.data);
 }

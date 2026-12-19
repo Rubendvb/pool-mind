@@ -6,6 +6,7 @@ import { setActivePoolCookie } from "@/lib/supabase/activePool";
 import { parse } from "@/lib/validation/common";
 import { inviteTokenSchema } from "@/lib/validation/schemas";
 import { log } from "@/lib/logger";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 /** Accepts a pool invitation (single use, checked in accept_pool_invitation) and opens the pool. */
 export async function acceptInvitation(token: string) {
@@ -19,7 +20,7 @@ export async function acceptInvitation(token: string) {
   const { data: poolId, error } = await supabase.rpc("accept_pool_invitation", { p_token: parsed.data });
   if (error || !poolId) {
     log({ level: "warn", action: "acceptInvitation", userId: user.id, error: error?.message });
-    return { error: error?.message ?? "Não foi possível aceitar o convite" };
+    return { error: dbErrorMessage(error, "Não foi possível aceitar o convite") };
   }
 
   await setActivePoolCookie(poolId);

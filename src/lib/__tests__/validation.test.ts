@@ -80,6 +80,17 @@ describe("measurementSchema", () => {
     expect(r.ok && r.data.measured_at).toBe(past);
   });
 
+  it("alcalinidade vazia → erro: sem ela a dose de pH não é calculada (§13)", () => {
+    for (const schema of [measurementSchema, newMeasurementSchema]) {
+      const r = parseForm(schema, form({ ...valid, alkalinity: "" }));
+      expect(r.ok).toBe(false);
+      expect(!r.ok && r.error).toMatch(/Alcalinidade/);
+    }
+    const missing = form({ ...valid });
+    missing.delete("alkalinity");
+    expect(parseForm(newMeasurementSchema, missing).ok).toBe(false);
+  });
+
   it("nova medição exige volume da piscina > 0", () => {
     const r = parseForm(newMeasurementSchema, form({ ...valid, pool_volume: "0" }));
     expect(r.ok).toBe(false);

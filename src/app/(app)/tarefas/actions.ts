@@ -4,6 +4,7 @@ import { requirePoolAccess } from "@/lib/supabase/access";
 import { revalidatePath } from "next/cache";
 import { idSchema, parse, parseForm } from "@/lib/validation/common";
 import { taskSchema } from "@/lib/validation/schemas";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 type Result = { error: string } | undefined;
 
@@ -37,7 +38,7 @@ export async function addTask(formData: FormData): Promise<Result> {
   let { error } = await supabase.from("tasks").insert({ user_id: user.id, pool_id, ...fields });
   if (missingPoolColumn(error)) ({ error } = await supabase.from("tasks").insert({ user_id: user.id, ...fields }));
 
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   revalidate();
 }
 
@@ -66,7 +67,7 @@ export async function updateTask(taskId: string, formData: FormData): Promise<Re
 
   // A personal task moved into someone else's list fails the policy check
   if (error?.code === "42501") return { error: "Só quem criou a tarefa pode deixá-la sem piscina." };
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: NOT_FOUND };
   revalidate();
 }
@@ -80,7 +81,7 @@ export async function deleteTask(taskId: string): Promise<Result> {
 
   const { data, error } = await supabase.from("tasks").delete().eq("id", taskId).select("id");
 
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: NOT_FOUND };
   revalidate();
 }
@@ -98,7 +99,7 @@ export async function completeTask(taskId: string): Promise<Result> {
     .eq("id", taskId)
     .select("id");
 
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: NOT_FOUND };
   revalidate();
 }

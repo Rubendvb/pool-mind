@@ -140,8 +140,9 @@ export function ProductFormButton({ product, orgId }: Props) {
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           {/* Nome */}
           <div className="flex flex-col gap-1">
-            <label className={labelClass}>Nome *</label>
+            <label htmlFor={`${id}-name`} className={labelClass}>Nome *</label>
             <input
+              id={`${id}-name`}
               name="name"
               type="text"
               required
@@ -154,8 +155,9 @@ export function ProductFormButton({ product, orgId }: Props) {
           {/* Categoria + Unidade */}
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1">
-              <label className={labelClass}>Categoria *</label>
+              <label htmlFor={`${id}-category`} className={labelClass}>Categoria *</label>
               <select
+                id={`${id}-category`}
                 name="category"
                 required
                 value={category}
@@ -170,8 +172,9 @@ export function ProductFormButton({ product, orgId }: Props) {
               </select>
             </div>
             <div className="flex flex-col gap-1">
-              <label className={labelClass}>Unidade *</label>
+              <label htmlFor={`${id}-unit`} className={labelClass}>Unidade *</label>
               <select
+                id={`${id}-unit`}
                 name="unit"
                 required
                 value={unit}
@@ -190,8 +193,9 @@ export function ProductFormButton({ product, orgId }: Props) {
           {/* Produto de referência (Fase 8) */}
           {catalogOptions.length > 0 && (
             <div className="flex flex-col gap-1">
-              <label className={labelClass}>Produto de referência (fórmula exata)</label>
+              <label htmlFor={`${id}-catalog`} className={labelClass}>Produto de referência (fórmula exata)</label>
               <select
+                id={`${id}-catalog`}
                 name="catalog_key"
                 value={catalogKey}
                 onChange={(e) => handleCatalogChange(e.target.value)}
@@ -215,8 +219,9 @@ export function ProductFormButton({ product, orgId }: Props) {
           {/* Concentração + Quantidade */}
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1">
-              <label className={labelClass}>Concentração (%)</label>
+              <label htmlFor={`${id}-concentration`} className={labelClass}>Concentração (%)</label>
               <input
+                id={`${id}-concentration`}
                 name="concentration"
                 type="number"
                 min="0"
@@ -245,8 +250,9 @@ export function ProductFormButton({ product, orgId }: Props) {
               </div>
             ) : (
               <div className="flex flex-col gap-1">
-                <label className={labelClass}>Quantidade disponível</label>
+                <label htmlFor={`${id}-quantity`} className={labelClass}>Quantidade disponível ({unit})</label>
                 <input
+                  id={`${id}-quantity`}
                   name="quantity"
                   type="number"
                   min="0"
@@ -265,8 +271,9 @@ export function ProductFormButton({ product, orgId }: Props) {
 
           {/* Fabricante */}
           <div className="flex flex-col gap-1">
-            <label className={labelClass}>Fabricante</label>
+            <label htmlFor={`${id}-manufacturer`} className={labelClass}>Fabricante</label>
             <input
+              id={`${id}-manufacturer`}
               name="manufacturer"
               type="text"
               defaultValue={product?.manufacturer ?? ""}
@@ -277,8 +284,9 @@ export function ProductFormButton({ product, orgId }: Props) {
 
           {/* Validade (em produto com estoque, cada lote tem a sua) */}
           {!tracked && <div className="flex flex-col gap-1">
-            <label className={labelClass}>Validade</label>
+            <label htmlFor={`${id}-expiration`} className={labelClass}>Validade</label>
             <input
+              id={`${id}-expiration`}
               name="expiration_date"
               type="date"
               defaultValue={product?.expiration_date ?? ""}
@@ -288,8 +296,9 @@ export function ProductFormButton({ product, orgId }: Props) {
 
           {/* Observações */}
           <div className="flex flex-col gap-1">
-            <label className={labelClass}>Observações</label>
+            <label htmlFor={`${id}-notes`} className={labelClass}>Observações</label>
             <input
+              id={`${id}-notes`}
               name="notes"
               type="text"
               defaultValue={product?.notes ?? ""}
@@ -313,11 +322,13 @@ export function ProductFormButton({ product, orgId }: Props) {
               <div className="flex flex-col gap-3">
                 <p className="text-xs text-ocean-400/70 leading-relaxed">
                   Ex: 10 g deste produto em 10.000 L eleva o cloro em 0,5 mg/L → preencha: ref. 10, vol. 10.000, efeito 0,5.
+                  A quantidade de referência é na unidade do produto ({unit}){unit === "kg" ? ": 10 g = 0,01 kg" : unit === "L" ? ": 10 ml = 0,01 L" : ""}.
                 </p>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex flex-col gap-1">
-                    <label className={labelClass}>Qtd. referência</label>
+                    <label htmlFor={`${id}-ref-amount`} className={labelClass}>Qtd. referência ({unit})</label>
                     <input
+                      id={`${id}-ref-amount`}
                       name="dosage_reference_amount"
                       type="number"
                       min="0"
@@ -328,8 +339,9 @@ export function ProductFormButton({ product, orgId }: Props) {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className={labelClass}>Volume ref. (L)</label>
+                    <label htmlFor={`${id}-ref-liters`} className={labelClass}>Volume ref. (L)</label>
                     <input
+                      id={`${id}-ref-liters`}
                       name="dosage_reference_liters"
                       type="number"
                       min="0"
@@ -342,8 +354,9 @@ export function ProductFormButton({ product, orgId }: Props) {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex flex-col gap-1">
-                    <label className={labelClass}>Efeito por ref.</label>
+                    <label htmlFor={`${id}-effect-value`} className={labelClass}>Efeito por ref.</label>
                     <input
+                      id={`${id}-effect-value`}
                       name="dosage_effect_value"
                       type="number"
                       min="0"
@@ -354,8 +367,9 @@ export function ProductFormButton({ product, orgId }: Props) {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className={labelClass}>Tipo de efeito</label>
+                    <label htmlFor={`${id}-effect-type`} className={labelClass}>Tipo de efeito</label>
                     <select
+                      id={`${id}-effect-type`}
                       name="dosage_effect_type"
                       defaultValue={product?.dosage_effect_type ?? DEFAULT_EFFECT_TYPE[category] ?? ""}
                       className={selectClass}
@@ -391,8 +405,9 @@ export function ProductFormButton({ product, orgId }: Props) {
                 </p>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1">
-                    <label className={labelClass}>Preço (R$)</label>
+                    <label htmlFor={`${id}-price`} className={labelClass}>Preço (R$)</label>
                     <CurrencyInput
+                      id={`${id}-price`}
                       name="price"
                       defaultValue={product?.price}
                       placeholder="89,90"
@@ -400,8 +415,9 @@ export function ProductFormButton({ product, orgId }: Props) {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className={labelClass}>Qtd. embalagem</label>
+                    <label htmlFor={`${id}-package`} className={labelClass}>Qtd. embalagem</label>
                     <input
+                      id={`${id}-package`}
                       name="package_quantity"
                       type="number"
                       min="0"
@@ -413,8 +429,9 @@ export function ProductFormButton({ product, orgId }: Props) {
                   </div>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className={labelClass}>Unidade da embalagem</label>
+                  <label htmlFor={`${id}-price-unit`} className={labelClass}>Unidade da embalagem</label>
                   <select
+                    id={`${id}-price-unit`}
                     name="price_unit"
                     defaultValue={product?.price_unit ?? ""}
                     className={selectClass}

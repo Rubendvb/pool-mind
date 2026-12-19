@@ -12,6 +12,7 @@ import { completeStepSchema } from "@/lib/validation/schemas";
 import { log } from "@/lib/logger";
 import type { Json } from "@/lib/supabase/types";
 import type { Measurement, PoolType, Product, ProductDosageRule, TreatmentStep } from "@/types";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -81,7 +82,7 @@ export async function createTreatmentPlan(poolId: string) {
       return { error: "Já existe um plano ativo para esta piscina." };
     }
     log({ level: "error", action: "createTreatmentPlan", userId: user.id, poolId, error: planError?.message });
-    return { error: planError?.message ?? "Erro ao criar o plano" };
+    return { error: dbErrorMessage(planError, "Erro ao criar o plano") };
   }
 
   const { error: stepsError } = await supabase.from("treatment_steps").insert(
@@ -109,7 +110,7 @@ export async function createTreatmentPlan(poolId: string) {
       .update({ status: "cancelled", finished_at: new Date().toISOString() })
       .eq("id", plan.id);
     log({ level: "error", action: "createTreatmentPlan.steps", userId: user.id, poolId, error: stepsError.message });
-    return { error: stepsError.message };
+    return { error: dbErrorMessage(stepsError) };
   }
 
   revalidatePlanViews();
@@ -135,7 +136,7 @@ export async function cancelTreatmentPlan(planId: string) {
     .eq("id", id.data)
     .eq("status", "active");
 
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   revalidatePlanViews();
 }
 

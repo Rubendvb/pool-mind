@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useId } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { addMeasurement } from "@/app/(app)/medicoes/actions";
@@ -30,6 +30,7 @@ function localDatetimeValue() {
 }
 
 export function NewMeasurementButton({ poolId, poolVolume, canEditVolume = true }: Props) {
+  const fieldId = useId();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,8 +99,9 @@ export function NewMeasurementButton({ poolId, poolVolume, canEditVolume = true 
       <Modal open={open} onClose={() => setOpen(false)} title="Nova Medição">
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-ocean-400 font-medium">Data e hora da medição</label>
+            <label htmlFor={`${fieldId}-measured_at`} className="text-xs text-ocean-400 font-medium">Data e hora da medição</label>
             <input
+              id={`${fieldId}-measured_at`}
               name="measured_at"
               type="datetime-local"
               defaultValue={localDatetimeValue()}
@@ -109,8 +111,9 @@ export function NewMeasurementButton({ poolId, poolVolume, canEditVolume = true 
           </div>
           <div className="border-t border-white/10 my-1" />
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-ocean-400 font-medium">Volume atual da piscina (L)</label>
+            <label htmlFor={`${fieldId}-pool_volume`} className="text-xs text-ocean-400 font-medium">Volume atual da piscina (L)</label>
             <input
+              id={`${fieldId}-pool_volume`}
               name="pool_volume"
               type="number"
               min="1"
@@ -131,8 +134,9 @@ export function NewMeasurementButton({ poolId, poolVolume, canEditVolume = true 
           <div className="grid grid-cols-2 gap-3">
             {fields.map((f) => (
               <div key={f.name} className="flex flex-col gap-1">
-                <label className="text-xs text-ocean-400 font-medium">{f.label}</label>
+                <label htmlFor={`${fieldId}-${f.name}`} className="text-xs text-ocean-400 font-medium">{f.label}</label>
                 <input
+                  id={`${fieldId}-${f.name}`}
                   name={f.name}
                   type="number"
                   min={f.min}
@@ -169,8 +173,9 @@ export function NewMeasurementButton({ poolId, poolVolume, canEditVolume = true 
             )}
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-ocean-400 font-medium">Observações (opcional)</label>
+            <label htmlFor={`${fieldId}-notes`} className="text-xs text-ocean-400 font-medium">Observações (opcional)</label>
             <input
+              id={`${fieldId}-notes`}
               name="notes"
               type="text"
               placeholder="Ex: Após chuva forte"

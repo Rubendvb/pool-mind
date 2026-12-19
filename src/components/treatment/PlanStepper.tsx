@@ -308,7 +308,8 @@ function StepActions({ step, state, product }: { step: TreatmentStep; state: Ste
                 type="number"
                 inputMode="decimal"
                 min="0"
-                step="0.01"
+                // Doses in kg/L carry 3 decimals (1 g / 1 ml)
+                step="any"
                 value={qty}
                 onChange={(e) => setQty(e.target.value)}
                 className={inputClass}

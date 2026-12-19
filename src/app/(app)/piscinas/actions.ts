@@ -11,6 +11,8 @@ import { citySearchSchema, poolLocationSchema, poolSchema } from "@/lib/validati
 import { fetchCities } from "@/lib/weather/openMeteo";
 import type { City } from "@/lib/intelligence";
 import { log } from "@/lib/logger";
+import { dbErrorMessage } from "@/lib/supabase/errors";
+import { isOwnPhotoPath, PHOTO_BUCKET } from "@/lib/photos";
 
 function revalidatePoolViews() {
   // Every page under the (app) layout depends on the active pool
@@ -46,7 +48,7 @@ export async function createPool(formData: FormData) {
 
   if (error || !data) {
     log({ level: "error", action: "createPool", userId: user.id, error: error?.message });
-    return { error: error?.message ?? "Erro ao criar a piscina" };
+    return { error: dbErrorMessage(error, "Erro ao criar a piscina") };
   }
 
   // A newly created pool becomes the active one
@@ -71,7 +73,7 @@ export async function updatePool(poolId: string, formData: FormData) {
 
   if (error) {
     log({ level: "error", action: "updatePool", userId: user.id, poolId, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
   revalidatePoolViews();
 }
@@ -122,6 +124,8 @@ export async function setPoolLocation(poolId: string, city: City | null): Promis
 /**
  * Deletes a pool and (via ON DELETE CASCADE) its measurements. Requires the user to
  * type the pool name — an irreversible action shouldn't be one tap away.
+ * Storage has no cascade: the caller's own measurement photos are removed too.
+ * Photos sent by other members stay (only their owner may delete them).
  */
 export async function deletePool(poolId: string, confirmName: string) {
   const id = parse(idSchema, poolId);
@@ -139,10 +143,28 @@ export async function deletePool(poolId: string, confirmName: string) {
     return { error: "Digite o nome da piscina exatamente como aparece para confirmar" };
   }
 
+  // Read before the delete: the measurement rows go with the pool
+  const { data: photoRows } = await supabase
+    .from("measurements")
+    .select("image_url")
+    .eq("pool_id", pool.id)
+    .not("image_url", "is", null);
+  const ownPhotos = (photoRows ?? [])
+    .map((row) => row.image_url)
+    .filter((path): path is string => !!path && isOwnPhotoPath(path, user.id));
+
   const { data: deleted, error } = await supabase.from("pools").delete().eq("id", pool.id).select("id");
   if (error || !deleted?.length) {
     log({ level: "error", action: "deletePool", userId: user.id, poolId, error: error?.message });
-    return { error: error?.message ?? "Não foi possível excluir a piscina" };
+    return { error: dbErrorMessage(error, "Não foi possível excluir a piscina") };
+  }
+
+  if (ownPhotos.length) {
+    // Best effort: the pool is already gone; a failure only leaves files behind
+    const { error: photoError } = await supabase.storage.from(PHOTO_BUCKET).remove(ownPhotos);
+    if (photoError) {
+      log({ level: "warn", action: "deletePool.photos", userId: user.id, poolId, count: ownPhotos.length, error: photoError.message });
+    }
   }
 
   const store = await cookies();
@@ -201,7 +223,7 @@ export async function leavePool(poolId: string) {
     .select("pool_id");
   if (error) {
     log({ level: "error", action: "leavePool", userId: user.id, poolId, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
   if (!removed?.length) {
     return { error: "Esta piscina não foi compartilhada com você (quem administra não pode sair)." };

@@ -7,6 +7,7 @@ import { ACTIVE_ORG_COOKIE } from "@/lib/supabase/queries";
 import { idSchema, parse, parseForm } from "@/lib/validation/common";
 import { businessOrgSchema } from "@/lib/validation/schemas";
 import { log } from "@/lib/logger";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 const ONE_YEAR = 60 * 60 * 24 * 365;
 
@@ -32,7 +33,7 @@ export async function createCompany(formData: FormData) {
   if (error || !data) {
     log({ level: "error", action: "createCompany", userId: user.id, error: error?.message });
     if (error?.code === "PGRST202") return { error: "Recurso indisponível: aplique a migration 018_field_service.sql." };
-    return { error: error?.message ?? "Não foi possível criar a empresa" };
+    return { error: dbErrorMessage(error, "Não foi possível criar a empresa") };
   }
   await saveActiveOrg(data);
   revalidatePath("/pro", "layout");
@@ -54,7 +55,7 @@ export async function renameCompany(orgId: string, formData: FormData) {
     .update({ name: input.data.name })
     .eq("id", id.data)
     .select("id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: "Empresa não encontrada" };
   revalidatePath("/pro", "layout");
 }

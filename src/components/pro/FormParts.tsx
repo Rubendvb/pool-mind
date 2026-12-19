@@ -28,7 +28,7 @@ export function Field({
 }
 
 /**
- * Money field. CurrencyInput has no id prop, so a wrapping <label> names it.
+ * Money field, named by its wrapping <label>.
  * It sends an empty value for zero: use DecimalField where 0 differs from blank.
  */
 export function MoneyField({ label, name, defaultValue, hint }: { label: string; name: string; defaultValue?: number | null; hint?: string }) {

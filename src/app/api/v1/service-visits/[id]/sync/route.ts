@@ -4,6 +4,7 @@ import { applyVisitEvent, type SyncResult, type VisitEvent, type VisitState } fr
 import { idSchema, parse } from "@/lib/validation/common";
 import { visitEventSchema, visitSyncSchema } from "@/lib/validation/schemas";
 import { log } from "@/lib/logger";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 // Offline sync of a field visit (Fase 13). The device sends its queued events
 // in order; each is validated (Zod), checked against the same state machine the
@@ -46,7 +47,7 @@ async function applyEvent(
     });
     // 23505 = the measurement was inserted by an earlier, unacknowledged sync
     if (insertError && insertError.code !== "23505") {
-      return { ok: false, error: insertError.message, retry: !insertError.code };
+      return { ok: false, error: dbErrorMessage(insertError), retry: !insertError.code };
     }
   }
 
@@ -62,7 +63,7 @@ async function applyEvent(
     .update(patch)
     .eq("id", visit.id)
     .select("id");
-  if (updateError) return { ok: false, error: updateError.message, retry: !updateError.code };
+  if (updateError) return { ok: false, error: dbErrorMessage(updateError), retry: !updateError.code };
   if (!data?.length) return { ok: false, error: "Sem permissão para alterar este atendimento (atribuído a outra pessoa?)." };
   if (patch.technician_id) visit.technician_id = userId;
   return { ok: true, state: t.state };

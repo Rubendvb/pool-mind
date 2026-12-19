@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useId } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { editMeasurement } from "@/app/(app)/medicoes/actions";
@@ -20,6 +20,7 @@ function toDatetimeLocal(iso: string): string {
 }
 
 export function EditMeasurementButton({ measurement }: Props) {
+  const fieldId = useId();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,8 +62,9 @@ export function EditMeasurementButton({ measurement }: Props) {
       <Modal open={open} onClose={() => { if (!pending) setOpen(false); }} title="Editar medição">
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-ocean-400 font-medium">Data e hora</label>
+            <label htmlFor={`${fieldId}-measured_at`} className="text-xs text-ocean-400 font-medium">Data e hora</label>
             <input
+              id={`${fieldId}-measured_at`}
               name="measured_at"
               type="datetime-local"
               defaultValue={toDatetimeLocal(measurement.measured_at)}
@@ -81,8 +83,9 @@ export function EditMeasurementButton({ measurement }: Props) {
               { name: "hardness", label: "Dureza cálcica (mg/L) — opcional", defaultValue: measurement.hardness ?? "", step: "1", min: "1", max: "1000" },
             ].map((f) => (
               <div key={f.name} className="flex flex-col gap-1">
-                <label className="text-xs text-ocean-400 font-medium">{f.label}</label>
+                <label htmlFor={`${fieldId}-${f.name}`} className="text-xs text-ocean-400 font-medium">{f.label}</label>
                 <input
+                  id={`${fieldId}-${f.name}`}
                   name={f.name}
                   type="number"
                   min={f.min}
@@ -98,8 +101,9 @@ export function EditMeasurementButton({ measurement }: Props) {
 
           <AdvancedMeasurementFields measurement={measurement} />
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-ocean-400 font-medium">Observações (opcional)</label>
+            <label htmlFor={`${fieldId}-notes`} className="text-xs text-ocean-400 font-medium">Observações (opcional)</label>
             <input
+              id={`${fieldId}-notes`}
               name="notes"
               type="text"
               defaultValue={measurement.notes ?? ""}

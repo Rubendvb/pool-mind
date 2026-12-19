@@ -14,6 +14,7 @@ import type { EquipmentKind, FilterMedia } from "@/types";
 import { getTodayBrazil } from "@/lib/utils/date";
 import { log } from "@/lib/logger";
 import { requirePoolAccess } from "@/lib/supabase/access";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -76,7 +77,7 @@ export async function createEquipment(poolId: string, formData: FormData) {
     .insert({ user_id: user.id, pool_id: id.data, ...input.data });
   if (error) {
     log({ level: "error", action: "createEquipment", userId: user.id, poolId, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
   revalidateEquipmentViews();
 }
@@ -103,7 +104,7 @@ export async function updateEquipment(equipmentId: string, formData: FormData) {
     .eq("id", equipment.id);
   if (error) {
     log({ level: "error", action: "updateEquipment", userId: user.id, equipmentId, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
   revalidateEquipmentViews();
 }
@@ -123,7 +124,7 @@ export async function deleteEquipment(equipmentId: string) {
   const { error } = await supabase.from("pool_equipment").delete().eq("id", equipment.id);
   if (error) {
     log({ level: "error", action: "deleteEquipment", userId: user.id, equipmentId, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
   revalidateEquipmentViews();
 }
@@ -153,7 +154,7 @@ export async function addPressureLog(equipmentId: string, formData: FormData) {
   });
   if (error) {
     log({ level: "error", action: "addPressureLog", userId: user.id, equipmentId, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
   revalidateEquipmentViews();
 }
@@ -183,7 +184,7 @@ export async function addMaintenanceLog(equipmentId: string, formData: FormData)
   });
   if (error) {
     log({ level: "error", action: "addMaintenanceLog", userId: user.id, equipmentId, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
   revalidateEquipmentViews();
 }
@@ -213,7 +214,7 @@ export async function addRuntimeLog(equipmentId: string, formData: FormData) {
       return { error: "Já existe um registro para esse dia. Exclua o anterior para corrigir." };
     }
     log({ level: "error", action: "addRuntimeLog", userId: user.id, equipmentId, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
   revalidateEquipmentViews();
 }
@@ -232,7 +233,7 @@ export async function deleteEquipmentLog(type: EquipmentLogType, logId: string) 
   const { data: deleted, error } = await supabase.from(LOG_TABLES[type]).delete().eq("id", id.data).select("id");
   if (error) {
     log({ level: "error", action: "deleteEquipmentLog", userId: user.id, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
   if (!deleted?.length) return { error: "Só quem registrou (ou quem administra a piscina) pode excluir este registro." };
   revalidateEquipmentViews();
@@ -282,7 +283,7 @@ export async function createEquipmentTask(equipmentId: string, preset: string) {
   if (error?.code === "PGRST204") ({ error } = await supabase.from("tasks").insert(task));
   if (error) {
     log({ level: "error", action: "createEquipmentTask", userId: user.id, equipmentId, error: error.message });
-    return { error: error.message };
+    return { error: dbErrorMessage(error) };
   }
   revalidatePath("/tarefas");
   revalidatePath("/");

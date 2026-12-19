@@ -1,9 +1,23 @@
 import { LoginForm } from "./LoginForm";
 import { safeNextPath } from "@/lib/sharing";
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const next = safeNextPath((await searchParams).next);
+// ?erro= set by /auth/callback when an e-mail link fails
+const LINK_ERRORS: Record<string, string> = {
+  link_senha:
+    "O link para criar uma nova senha expirou, já foi usado ou foi aberto em outro navegador. Peça um novo abaixo.",
+  link:
+    "Não foi possível validar o link do e-mail (expirado, já usado ou aberto em outro navegador). Se você acabou de confirmar o cadastro, entre com sua senha.",
+};
+
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string; erro?: string }>;
+}) {
+  const params = await searchParams;
+  const next = safeNextPath(params.next);
   const invited = next.startsWith("/convite/");
+  const notice = params.erro && Object.hasOwn(LINK_ERRORS, params.erro) ? LINK_ERRORS[params.erro] : undefined;
   return (
     <main className="min-h-dvh flex items-center justify-center px-6">
       <div className="w-full max-w-sm flex flex-col gap-8">
@@ -20,7 +34,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               Entre ou crie sua conta para aceitar o convite da piscina.
             </p>
           )}
-          <LoginForm next={next === "/" ? undefined : next} />
+          <LoginForm
+            next={next === "/" ? undefined : next}
+            notice={notice}
+            initialMode={params.erro === "link_senha" ? "forgot" : "login"}
+          />
         </div>
       </div>
     </main>

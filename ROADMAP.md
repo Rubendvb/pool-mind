@@ -259,7 +259,11 @@ _Fases 1–15 e a modernização do front-end concluídas. Uso atual: pessoal. D
 
 ### Qualidade e segurança
 
-- [ ] **Testes que faltam** — rota do cron de push, alcalinidade obrigatória, várias piscinas, texto do aviso legal (levantamento §13)
+- [ ] **Testes que faltam** — várias piscinas com histórico próprio (levantamento §13). Rota do cron de push, alcalinidade obrigatória e texto do aviso legal testados na auditoria de 2026-12-18
+- [ ] **Limite de tentativas** — login, cadastro e "Esqueci minha senha" dependem só dos limites do Supabase Auth; avaliar Vercel WAF/rate limit nas rotas
+- [ ] **Fila offline no logout** — a fila de atendimentos (IndexedDB) fica no aparelho ao sair (pode ter trabalho não enviado); num aparelho compartilhado, a próxima conta poderia enviá-la
+- [ ] **Intervalo ácido ↔ cloro fora do plano** — o "Aplicar" do Início não confere o intervalo de 4 h que o plano exige
+- [ ] **`middleware` → `proxy`** — convenção do Next 16 (aviso no build); migrar com teste de fumaça das rotas públicas
 - [ ] **Testes de ponta a ponta** (Playwright) — entrar, medir, aplicar produto
 - [ ] **Erros em produção** — o `logger` não envia para nenhum serviço (Sentry ou similar); alerta de falha do cron
 - [ ] **Dose recalculada no servidor** — ao registrar uma aplicação, recalcular e gravar dose calculada × aplicada

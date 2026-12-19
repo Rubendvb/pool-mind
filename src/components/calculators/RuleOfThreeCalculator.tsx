@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useId } from "react";
 
 type Field = "a" | "b" | "c" | "x";
 
@@ -39,10 +39,12 @@ function NumInput({
   readOnly: boolean;
   highlight: boolean;
 }) {
+  const fieldId = useId();
   return (
     <div className="flex flex-col gap-1">
-      <label className="text-xs font-bold text-ocean-400 tracking-wider">{label}</label>
+      <label htmlFor={fieldId} className="text-xs font-bold text-ocean-400 tracking-wider">{label}</label>
       <input
+        id={fieldId}
         type="number"
         inputMode="decimal"
         value={value}

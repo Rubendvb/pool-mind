@@ -5,6 +5,7 @@ import { requirePoolAccess } from "@/lib/supabase/access";
 import { idSchema, parse } from "@/lib/validation/common";
 import { sharePermissionSchema } from "@/lib/validation/schemas";
 import { log } from "@/lib/logger";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 // Managing who can see a pool. Every action re-checks 'manage' in the database
 // before writing; RLS (migration 017) is the second line.
@@ -34,7 +35,7 @@ export async function createInvitation(poolId: string, permission: string) {
   const invitation = data?.[0];
   if (error || !invitation) {
     log({ level: "error", action: "createInvitation", userId: user.id, poolId, error: error?.message });
-    return { error: error?.message ?? "Não foi possível criar o convite" };
+    return { error: dbErrorMessage(error, "Não foi possível criar o convite") };
   }
   revalidateSharing(id.data);
   return { token: invitation.token, expiresAt: invitation.expires_at };
@@ -58,7 +59,7 @@ export async function revokeInvitation(poolId: string, invitationId: string) {
     .is("accepted_at", null)
     .is("revoked_at", null)
     .select("id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: "Convite não encontrado ou já usado" };
   revalidateSharing(pool.data);
 }
@@ -81,7 +82,7 @@ export async function updateMemberPermission(poolId: string, memberId: string, p
     .eq("pool_id", pool.data)
     .eq("user_id", member.data)
     .select("user_id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: "Pessoa não encontrada entre os convidados" };
   revalidateSharing(pool.data);
 }
@@ -102,7 +103,7 @@ export async function removeMember(poolId: string, memberId: string) {
     .eq("pool_id", pool.data)
     .eq("user_id", member.data)
     .select("user_id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: "Pessoa não encontrada entre os convidados" };
   revalidateSharing(pool.data);
 }

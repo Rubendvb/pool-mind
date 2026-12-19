@@ -39,6 +39,11 @@ describe("DosageCard com motor v2", () => {
     expect(screen.getAllByText(/Incerteza:/).length).toBeGreaterThan(0);
   });
 
+  it("mostra o aviso legal junto das doses", () => {
+    render(<DosageCard dosages={calcDosages(base, 40000)} products={[]} measurementId="m1" />);
+    expect(screen.getByText(/Não substituem o rótulo, a FDS\/FISPQ do\s+produto nem a avaliação de um profissional/)).toBeTruthy();
+  });
+
   it("recomendação de redução mostra a nota específica (troca parcial de água)", () => {
     const dosages = calcDosages({ ...base, ph: 7.4, alkalinity: 100, cya: 100, chlorine: 8 }, 40000);
     render(<DosageCard dosages={dosages} products={[]} measurementId="m1" />);

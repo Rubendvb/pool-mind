@@ -1,11 +1,19 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
+import { log } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
+
+/** Users notified at the same time in cron mode (bounded: each one makes several queries) */
+const USER_BATCH = 10;
+
+/** The push service answers 404/410 when a subscription no longer exists */
+const GONE = new Set([404, 410]);
 
 function setupVapid() {
   const subject = process.env.VAPID_SUBJECT;
@@ -66,10 +74,12 @@ async function notifyUser(
         .limit(1)
     : { data: [] as { measured_at: string }[] };
 
-  const notifications: { title: string; body: string; url: string }[] = [];
+  // Distinct tags: a notification only replaces an older one of the same kind on the device
+  const notifications: { title: string; body: string; url: string; tag: string }[] = [];
 
   if (tasks?.length) {
     notifications.push({
+      tag: "tasks",
       title: "Pool Mind — Tarefas pendentes",
       body: `${tasks.length} tarefa${tasks.length > 1 ? "s" : ""} aguardando execução.`,
       url: "/tarefas",
@@ -82,6 +92,7 @@ async function notifyUser(
     );
     if (daysSince >= 7) {
       notifications.push({
+        tag: "measurement",
         title: "Pool Mind — Medição necessária",
         body: `Última medição há ${daysSince} dias. Verifique a química da piscina.`,
         url: "/medicoes",
@@ -100,8 +111,16 @@ async function notifyUser(
           JSON.stringify(notif)
         );
         sent++;
-      } catch {
-        await db.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
+      } catch (err) {
+        const status = (err as { statusCode?: number }).statusCode;
+        if (status !== undefined && GONE.has(status)) {
+          // Expired or revoked: remove it and skip its remaining notifications
+          await db.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
+          break;
+        }
+        // Anything else (VAPID, network, 5xx, 429) is not the subscription's fault: keep it.
+        // The endpoint is a capability URL: never logged.
+        log({ level: "warn", action: "pushNotify.send", userId, status: status ?? null, error: (err as Error).name });
       }
     }
   }
@@ -109,9 +128,14 @@ async function notifyUser(
   return sent;
 }
 
+const sha256 = (value: string) => createHash("sha256").update(value).digest();
+
+/** Bearer CRON_SECRET, compared in constant time (hashes have the same length) */
 function isCronRequest(request: Request): boolean {
   const cronSecret = process.env.CRON_SECRET;
-  return !!(cronSecret && request.headers.get("authorization") === `Bearer ${cronSecret}`);
+  if (!cronSecret) return false;
+  const given = request.headers.get("authorization") ?? "";
+  return timingSafeEqual(sha256(given), sha256(`Bearer ${cronSecret}`));
 }
 
 async function notifyAllUsers() {
@@ -127,11 +151,10 @@ async function notifyAllUsers() {
 
   const userIds = [...new Set(allSubs.map((s) => s.user_id))];
   let total = 0;
-  await Promise.all(
-    userIds.map(async (userId) => {
-      total += await notifyUser(userId, admin);
-    })
-  );
+  for (let i = 0; i < userIds.length; i += USER_BATCH) {
+    const counts = await Promise.all(userIds.slice(i, i + USER_BATCH).map((userId) => notifyUser(userId, admin)));
+    total += counts.reduce((sum, n) => sum + n, 0);
+  }
 
   return NextResponse.json({ sent: total });
 }

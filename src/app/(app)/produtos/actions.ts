@@ -6,6 +6,7 @@ import { idSchema, optionalIdSchema, parse, parseForm } from "@/lib/validation/c
 import { ADMIN_ROLES, requireOrgRole } from "@/lib/supabase/access";
 import { dosageRuleSchema, productSchema, productUpdateSchema } from "@/lib/validation/schemas";
 import { z } from "zod";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 const booleanSchema = z.boolean({ error: "Valor inválido" });
 
@@ -43,7 +44,7 @@ export async function addProduct(formData: FormData, orgId: string | null = null
     is_active: true,
   });
 
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   revalidateProducts();
 }
 
@@ -64,7 +65,7 @@ export async function updateProduct(id: string, formData: FormData) {
   const changes = current.quantity === null ? { ...fields, expiration_date } : fields;
 
   const { data, error } = await supabase.from("products").update(changes).eq("id", parsedId.data).select("id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: NOT_FOUND };
   revalidateProducts();
 }
@@ -82,7 +83,7 @@ export async function deleteProduct(id: string) {
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", parsedId.data)
     .select("id");
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: NOT_FOUND };
   revalidateProducts();
 }
@@ -116,7 +117,7 @@ export async function addDosageRule(productId: string, formData: FormData) {
     .select()
     .single();
 
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   revalidateProducts();
   return { data: data as ProductDosageRule };
 }
@@ -131,7 +132,7 @@ export async function deleteDosageRule(id: string) {
 
   const { data, error } = await supabase.from("product_dosage_rules").delete().eq("id", id).select("id");
 
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: "Regra não encontrada ou sem permissão" };
   revalidateProducts();
 }
@@ -151,7 +152,7 @@ export async function toggleDosageRule(id: string, isActive: boolean) {
     .eq("id", id)
     .select("id");
 
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: "Regra não encontrada ou sem permissão" };
   revalidateProducts();
 }
@@ -171,7 +172,7 @@ export async function toggleProductActive(id: string, isActive: boolean) {
     .eq("id", id)
     .select("id");
 
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: NOT_FOUND };
   revalidateProducts();
 }

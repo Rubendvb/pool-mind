@@ -759,16 +759,16 @@ Continua a numeração do `ROADMAP.md` (fases 1–6 concluídas).
 
 ## 13. Critérios de aceite do próximo MVP (fases 7–9)
 
-- [ ] O cron diário envia push (rota responde 200 a GET com `CRON_SECRET`), e cada usuário recebe lembrete baseado na **própria** última medição. _(2026-12-05: implementado em `api/push/notify/route.ts`, sem teste da rota. Usa a medição mais recente entre todas as piscinas acessíveis: uma piscina parada não gera lembrete se outra foi medida.)_
-- [x] `apply_product_usage` chamada com um `product_id` de outro usuário falha (teste automatizado). _(`019_erp.test.sql`, "no apply": produto de outra empresa; falta o caso de produto pessoal de outro usuário)_
+- [x] O cron diário envia push (rota responde 200 a GET com `CRON_SECRET`), e cada usuário recebe lembrete baseado na **própria** última medição. _(2026-12-05: implementado em `api/push/notify/route.ts`. 2026-12-18: teste da rota em `api/push/notify/__tests__/route.test.ts`; só apaga inscrição com 404/410, soma os envios de todos os usuários e usa uma tag por tipo de aviso. Usa a medição mais recente entre todas as piscinas acessíveis: uma piscina parada não gera lembrete se outra foi medida.)_
+- [x] `apply_product_usage` chamada com um `product_id` de outro usuário falha (teste automatizado). _(`019_erp.test.sql`, "no apply": produto de outra empresa; "no apply of a personal product": produto pessoal de outro usuário, inclusive para a equipe da empresa do dono — 2026-12-18)_
 - [x] Aplicar 500 g de um produto cadastrado em kg debita 0,5 kg. _(`applications.ts` converte antes da RPC; teste em `finance.test.ts`)_
 - [x] Nenhuma dose numérica aparece sem concentração/pureza conhecida; nesse caso a UI mostra quais dados faltam. _(Decisão de 2026-12-05: produto do usuário sem concentração/pureza da embalagem → `blockedReason`. Sem produto cadastrado, a sugestão genérica de referência continua aparecendo, identificada como tal)_
 - [x] Toda dose exibida tem fórmula, entradas e premissas acessíveis em 1 toque. _("Ver cálculo", `DosageDetailsView`; testes em `DosageCard.test.tsx` e `chemistry/dosage.test.ts`)_
 - [x] As fórmulas de alcalinidade, cloro e dureza batem com exemplos calculados à mão (testes). _(`chemistry.test.ts`)_
-- [ ] pH sem alcalinidade medida → dose bloqueada. _(Garantido pela construção: alcalinidade obrigatória no formulário e `not null` no banco; TA baixa demais → `LOW_ALKALINITY`. Falta teste do campo vazio)_
+- [x] pH sem alcalinidade medida → dose bloqueada. _(Garantido pela construção: alcalinidade obrigatória no formulário e `not null` no banco; TA baixa demais → `LOW_ALKALINITY`. Campo vazio testado em `validation.test.ts` — 2026-12-18)_
 - [ ] Usuário cadastra 2+ piscinas, alterna entre elas, e cada uma tem histórico próprio. _(Implementado na Fase 9; sem teste automatizado)_
 - [x] Cadastro por geometria calcula volume e área; o volume manual continua possível. _(`volume.test.ts`, `PoolForm.test.tsx`)_
-- [ ] Aviso legal visível no resultado e no plano. _(Presente em `DosageCard` e `/plano`; sem teste do texto)_
+- [x] Aviso legal visível no resultado e no plano. _(`DosageCard.test.tsx` e `plano/__tests__/page.test.tsx` — 2026-12-18)_
 - [x] `npm run lint`, `tsc`, `npm test` e build passam no CI. _(Todos em `ci.yml`, mais `test:sql`; passaram localmente em 2026-12-05)_
 
 ---

@@ -4,6 +4,8 @@ import { maskBRL, parseBRL, numberToMaskDigits } from '@/lib/currency'
 
 interface Props {
   name: string
+  /** id of the visible input, for a <label htmlFor> */
+  id?: string
   defaultValue?: number | null
   placeholder?: string
   className?: string
@@ -17,6 +19,7 @@ function getInitialDisplay(value: number | null | undefined): string {
 
 export function CurrencyInput({
   name,
+  id,
   defaultValue,
   placeholder = '0,00',
   className = '',
@@ -39,6 +42,7 @@ export function CurrencyInput({
         R$
       </span>
       <input
+        id={id}
         type="text"
         inputMode="numeric"
         value={display}

@@ -6,6 +6,7 @@ import { idSchema, optionalIdSchema, parse } from "@/lib/validation/common";
 import { budgetSchema, budgetStatusSchema } from "@/lib/validation/schemas";
 import { log } from "@/lib/logger";
 import type { Json } from "@/lib/supabase/types";
+import { dbErrorMessage } from "@/lib/supabase/errors";
 
 // Budgets: owners/admins only. save_budget computes the total and replaces the
 // items in one transaction; set_budget_status owns the transitions (migration 019).
@@ -18,10 +19,10 @@ async function requireBudgetAdmin(supabase: Supabase, budgetId: string) {
   return requireOrgRole(supabase, data.organization_id, ADMIN_ROLES);
 }
 
-function dbError(action: string, userId: string, error: { code?: string; message: string }) {
-  log({ level: "error", action, userId, error: error.message });
-  if (error.code === "PGRST202") return { error: "Recurso indisponível: aplique a migration 019_erp.sql." };
-  return { error: error.message };
+function dbError(action: string, userId: string, error: { code?: string; message: string } | null, fallback?: string) {
+  log({ level: "error", action, userId, error: error?.message ?? null });
+  if (error?.code === "PGRST202") return { error: "Recurso indisponível: aplique a migration 019_erp.sql." };
+  return { error: dbErrorMessage(error, fallback) };
 }
 
 /** Creates (budgetId null) or rewrites a draft. The client is fixed after creation */
@@ -52,7 +53,7 @@ export async function saveBudget(
     p_discount: budget.data.discount,
     p_items: budget.data.items as unknown as Json,
   });
-  if (error || !data) return dbError("saveBudget", access.userId, error ?? { message: "Não foi possível salvar o orçamento" });
+  if (error || !data) return dbError("saveBudget", access.userId, error, "Não foi possível salvar o orçamento");
   revalidatePath("/pro", "layout");
   return { id: data };
 }

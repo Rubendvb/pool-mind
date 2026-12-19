@@ -135,6 +135,7 @@ Aplicadas pelo SQL Editor do Supabase, em ordem (lista completa no README). Dest
 - `018_field_service.sql` — empresa + equipe (`create_org_invitation`/`accept_org_invitation`/`org_members`/`set_org_member_role`/`remove_org_member`), `clients`, `properties`, `pools.property_id`, `service_visits` (técnico só altera o seu ou sem técnico), `visit_applications()`, bucket privado `visit-reports` (`<org>/<visita>.pdf`, só equipe); helpers `is_org_staff`/`is_org_admin`
 - `019_erp.sql` — estoque da empresa, lotes/movimentações, `apply_product_usage` por lote (custo calculado no banco, `p_cost` ignorado; grava `pool_id`, `organization_id` e `company_stock`), contratos, custos, orçamentos, `org_visit_costs()`/`org_loose_applications()` (cada aplicação conta uma vez), `audit_log`, bucket `budget-documents` (só admin). UPDATE de `products` por coluna, sem `quantity`: manter igual a `PRODUCT_UPDATABLE_COLUMNS` (testado); sem DELETE
 - `021_task_pools.sql` — `tasks.pool_id` (nulo = pessoal), policies por `can_read_pool`/`can_write_pool`, `user_id` fixo (UPDATE por coluna); backfill só de tarefas `piscina` de quem tem exatamente uma piscina
+- `022_index_hygiene.sql` — só índices: remove 3 duplicados (só se o gêmeo idêntico existir) e indexa `service_visits.before/after_measurement_id` e `treatment_plans.measurement_id` (parciais, NOT NULL), varridos a cada medição apagada na exclusão de piscina. Idempotente, opcional, rollback no fim do arquivo
 - `020_intelligence.sql` — cidade em `pools` (`latitude/longitude/location_label`: tudo ou nada, GRANT próprio, fora do `poolSchema`) e `product_consumption()` (SECURITY INVOKER)
 - `017_multitenancy.sql` — organizações (backfill + trigger em `auth.users`), `pools.organization_id`, `pool_shares`, `pool_invitations`, funções de acesso, policies reescritas, RPCs `create_pool_invitation`/`get_pool_invitation`/`accept_pool_invitation`/`pool_members`/`my_pool_access`/`pool_cya_applications`; `apply_product_usage` aceita medição de piscina com `write`
 
@@ -193,7 +194,14 @@ Cada recomendação traz `effect` (parâmetro corrigido) e `requiresRetest` (dos
 - Toda Server Action valida a entrada com Zod antes de tocar no banco: `parseForm(schema, formData)` / `parse(schema, valor)` de `src/lib/validation/common.ts`
 - Schemas em `src/lib/validation/schemas.ts`; enums espelham os CHECK constraints das migrations
 - Retorno de erro continua `{ error: string }` (primeira mensagem do Zod, em pt-BR)
+- Erro do banco nunca vai cru para a tela: `dbErrorMessage(error, padrão?)` (`src/lib/supabase/errors.ts`). `RAISE EXCEPTION` das nossas funções (P0001, sempre em pt-BR) passa direto; o resto vira texto genérico e vai para o log. Erros do Supabase Auth: `authErrorMessage` (`src/lib/auth/errors.ts`); no log só `authErrorLog(error)` (código e status, nunca o e-mail)
 - Action que devolve dados **ou** erro: declarar o tipo de retorno (`Promise<{ id: string } | { error: string }>`) e checar com `"error" in result`. Sem isso, o tipo inferido depende da ordem dos arquivos e o CI pode falhar com o `tsc` local passando. Conferir com `npx tsc --noEmit --incremental false` (o cache incremental esconde o erro)
+
+**Senha:** recuperação por link (`requestPasswordReset` no login, `sendPasswordResetLink` em `/redefinir-senha`). `/auth/callback` aceita `code` (PKCE, mesmo navegador) e `token_hash` (modelo de e-mail próprio) e, para `next=/redefinir-senha`, grava o cookie httpOnly `pm_recovery` (id do usuário, 30 min, só nesse caminho). `updatePassword` exige esse cookie: sessão sozinha não troca a senha. Depois da troca, `signOut({ scope: "others" })`
+
+**Push:** `/api/push/subscribe` só aceita endpoints dos serviços de push conhecidos (`isAllowedPushEndpoint`; o cron faz POST para eles). O cron só apaga a inscrição com 404/410 do serviço de push. Endpoint inscrito em outra conta → 42501 no upsert → 409, e o cliente renova a inscrição (`003_push_subscriptions.test.sql`)
+
+**Chamadas a `/api` pelo navegador:** sem sessão, o middleware redireciona para `/login` e o `fetch` recebe 200 com HTML. Tratar `res.redirected` (ou resposta que não é JSON) como sessão expirada, nunca como sucesso
 
 **Segurança HTTP:**
 - Cabeçalhos (CSP etc.) em `src/lib/security/headers.ts`, aplicados no `next.config.ts`. Toda origem nova acessada **pelo navegador** (fetch, imagem, websocket) precisa entrar na CSP, senão é bloqueada; chamadas feitas pelo servidor não precisam
@@ -250,7 +258,7 @@ Fase 12 ✅ concluída (requer aplicar a migration `017_multitenancy.sql`):
 Fase 13 ✅ concluída (requer aplicar a migration `018_field_service.sql`):
 - Área profissional em `/pro` (Hoje, Agenda, Clientes, Equipe), entrada por Configurações e pelo dashboard; convite de equipe em `/pro/convite/[token]`. Seletor de piscina agrupa pessoais / empresa / compartilhadas; `getPool()` cai na piscina pessoal mais antiga
 - Domínio puro em `src/lib/fieldService/` (`team`, `agenda` em horário de Brasília, `visit` — máquina de estados `applyVisitEvent` + fila `applySyncResults`/`compactQueue` —, `report`)
-- Atendimento `/pro/atendimentos/[id]` (`VisitRunner`): eventos com id do aparelho no IndexedDB (`src/lib/offline/visitQueue.ts`) → `POST /api/v1/service-visits/[id]/sync` (route handler, idempotente, para no primeiro erro). Produtos não entram na fila: correção pelo plano (online). Página guardada no cache do SW (`OFFLINE_CACHE` = `CACHE` do `sw.js`, hoje `pool-mind-v4`)
+- Atendimento `/pro/atendimentos/[id]` (`VisitRunner`): eventos com id do aparelho no IndexedDB (`src/lib/offline/visitQueue.ts`) → `POST /api/v1/service-visits/[id]/sync` (route handler, idempotente, para no primeiro erro). Produtos não entram na fila: correção pelo plano (online). Página guardada no cache do SW (`OFFLINE_CACHE` = `CACHE` do `sw.js`, hoje `pool-mind-v5`; `sw.test.ts` confere)
 - Relatório: `POST /api/v1/service-visits/[id]/report` → PDF (`src/lib/reports/visitPdf.tsx`, `@react-pdf/renderer`, Helvetica: sem emoji/setas) no bucket `visit-reports`, link assinado de 7 dias + `wa.me`
 - Decisões e limites: `docs/LEVANTAMENTO_MELHORIAS.md` §12.2
 

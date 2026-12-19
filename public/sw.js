@@ -1,5 +1,6 @@
-// Keep in sync with OFFLINE_CACHE (src/lib/offline/cache.ts)
-const CACHE = "pool-mind-v4";
+// Keep in sync with OFFLINE_CACHE (src/lib/offline/cache.ts; a test checks it).
+// v5: drops copies saved by v4, which also kept redirects to /login and error pages.
+const CACHE = "pool-mind-v5";
 
 // Local development (localhost or LAN IP): dev chunks keep the same file name when
 // their content changes, so caching them would serve stale code. On these hosts the
@@ -12,8 +13,13 @@ const IS_DEV_HOST =
 // Páginas shell pré-cacheadas na instalação
 const PRECACHE = ["/", "/produtos", "/medicoes", "/tarefas", "/insights", "/configuracoes", "/pro"];
 
-// Páginas com valores da empresa (só dono/admin): sempre da rede
-const NO_STORE = ["/pro/financeiro", "/pro/orcamentos"];
+// Páginas com valores da empresa (só dono/admin) e a troca de senha (mostra o
+// e-mail da conta): sempre da rede
+const NO_STORE = ["/pro/financeiro", "/pro/orcamentos", "/redefinir-senha"];
+
+// Only a page the server actually rendered is kept: not an error page, and not a
+// redirect (e.g. to /login when the session expired) stored under the page's URL
+const isCacheable = (res) => res.ok && !res.redirected && res.type === "basic";
 
 // ─── Ciclo de vida ──────────────────────────────────────────────────────────
 
@@ -25,7 +31,16 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
+      .then((cache) =>
+        // One by one, not addAll(): addAll follows redirects, so a SW installed with
+        // an expired session would keep the login page under every URL. A page that
+        // fails is skipped: it is cached on the next visit
+        Promise.allSettled(
+          PRECACHE.map((url) =>
+            fetch(url, { credentials: "same-origin" }).then((res) => (isCacheable(res) ? cache.put(url, res) : undefined))
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -85,8 +100,10 @@ self.addEventListener("fetch", (event) => {
       caches.match(request).then((cached) => {
         if (cached) return cached;
         return fetch(request).then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE).then((c) => c.put(request, clone));
+          if (isCacheable(res)) {
+            const clone = res.clone();
+            caches.open(CACHE).then((c) => c.put(request, clone));
+          }
           return res;
         });
       })
@@ -105,8 +122,10 @@ self.addEventListener("fetch", (event) => {
       Promise.resolve(event.preloadResponse)
         .then((preloaded) => preloaded || fetch(request))
         .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE).then((c) => c.put(request, clone));
+          if (isCacheable(res)) {
+            const clone = res.clone();
+            caches.open(CACHE).then((c) => c.put(request, clone));
+          }
           return res;
         })
         .catch(async () => {
@@ -121,7 +140,12 @@ self.addEventListener("fetch", (event) => {
 // ─── Push notifications ─────────────────────────────────────────────────────
 
 self.addEventListener("push", (event) => {
-  const data = event.data?.json() ?? {};
+  let data = {};
+  try {
+    data = event.data?.json() ?? {};
+  } catch {
+    // Not JSON: still show a notification (a push without one is penalised by the browser)
+  }
   event.waitUntil(
     self.registration.showNotification(data.title ?? "Pool Mind", {
       body: data.body ?? "",
@@ -133,15 +157,29 @@ self.addEventListener("push", (event) => {
   );
 });
 
+/** Same-origin path of the notification (anything else opens the home page) */
+function notificationUrl(raw) {
+  try {
+    const url = new URL(raw ?? "/", self.location.origin);
+    return url.origin === self.location.origin ? url.href : self.location.origin + "/";
+  } catch {
+    return self.location.origin + "/";
+  }
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const target = notificationUrl(event.notification.data?.url);
   event.waitUntil(
     clients
       .matchAll({ type: "window", includeUncontrolled: true })
-      .then((list) => {
-        const existing = list.find((c) => c.url.includes(self.location.origin));
-        if (existing) return existing.focus();
-        return clients.openWindow(event.notification.data.url);
+      .then(async (list) => {
+        const existing = list.find((c) => c.url.startsWith(self.location.origin));
+        if (!existing) return clients.openWindow(target);
+        // Bring the app forward on the notification's page (navigate() needs a client
+        // controlled by this SW; otherwise it stays where it was)
+        const focused = await existing.focus();
+        if (focused.url !== target) await focused.navigate(target).catch(() => undefined);
       })
   );
 });

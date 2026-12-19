@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useId } from "react";
 
 interface Conversion {
   label: string;
@@ -20,6 +20,7 @@ function formatNum(n: number): string {
 }
 
 function ConversionRow({ label, unitA, unitB, factor }: Conversion) {
+  const fieldId = useId();
   const [a, setA] = useState("");
   const [b, setB] = useState("");
 
@@ -42,8 +43,9 @@ function ConversionRow({ label, unitA, unitB, factor }: Conversion) {
       <div className="flex items-end gap-2">
         {/* Column A */}
         <div className="flex-1 flex flex-col gap-1 min-w-0">
-          <label className="text-xs text-white/50">{unitA}</label>
+          <label htmlFor={`${fieldId}-a`} className="text-xs text-white/50">{unitA}</label>
           <input
+            id={`${fieldId}-a`}
             type="number"
             inputMode="decimal"
             value={a}
@@ -60,8 +62,9 @@ function ConversionRow({ label, unitA, unitB, factor }: Conversion) {
 
         {/* Column B */}
         <div className="flex-1 flex flex-col gap-1 min-w-0">
-          <label className="text-xs text-white/50">{unitB}</label>
+          <label htmlFor={`${fieldId}-b`} className="text-xs text-white/50">{unitB}</label>
           <input
+            id={`${fieldId}-b`}
             type="number"
             inputMode="decimal"
             value={b}

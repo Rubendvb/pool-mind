@@ -91,6 +91,7 @@ supabase/migrations/018_field_service.sql
 supabase/migrations/019_erp.sql
 supabase/migrations/020_intelligence.sql
 supabase/migrations/021_task_pools.sql
+supabase/migrations/022_index_hygiene.sql
 ```
 
 A migration 013 também cria o bucket privado `measurement-photos` no Supabase Storage, com regras que só deixam cada usuário acessar a própria pasta.
@@ -102,6 +103,7 @@ A migration 018 cria a área profissional (empresa, equipe por convite, clientes
 A migration 019 cria o estoque da empresa, os lotes e as movimentações (o estoque atual vira um lote "Estoque inicial"), contratos, custos por atendimento, orçamentos, auditoria e o bucket privado `budget-documents`. Aplique a 019 **junto com a publicação do código da Fase 14**: depois dela, a versão anterior do app não consegue mais salvar a edição de produtos.
 A migration 020 cria a cidade da piscina (alertas do clima) e `product_consumption()` (previsão de estoque). Sem ela, o app continua funcionando, mas sem previsão de estoque e sem salvar a cidade.
 A migration 021 liga as tarefas à piscina (`tasks.pool_id`): tarefas da piscina ficam visíveis para os membros dela, e as sem piscina continuam pessoais. Tarefas de piscina de quem tem uma só piscina vão para ela. Sem a migration, a tela de tarefas mostra a lista antiga.
+A migration 022 só mexe em índices: remove 3 duplicados (cada um tem um gêmeo idêntico, que fica) e cria 3 índices que deixam rápida a exclusão de piscinas com muitas medições. Não altera tabelas nem dados, pode rodar mais de uma vez e é opcional para o app funcionar. O SQL para desfazer está no fim do arquivo.
 
 As variáveis opcionais de clima (`OPEN_METEO_*`) estão explicadas no `.env.example`. A API gratuita da Open-Meteo é só para uso não comercial.
 
@@ -111,7 +113,14 @@ Em seguida, vá em **Authentication → URL Configuration** e adicione às Redir
 http://localhost:3000/auth/callback**
 ```
 
-O `**` permite o parâmetro `?next=`: quem abre um link de convite sem conta volta para o convite depois de confirmar o e-mail.
+O `**` permite o parâmetro `?next=`: quem abre um link de convite sem conta volta para o convite depois de confirmar o e-mail. Em produção, adicione também o endereço publicado (ex.: `https://seu-dominio/auth/callback**`).
+
+**Recuperação de senha.** "Esqueci minha senha" (no login) e "Alterar senha" (em Configurações) enviam um link pelo e-mail. O link passa por `/auth/callback` e abre `/redefinir-senha`, que só troca a senha nos 30 minutos seguintes e no mesmo navegador. Pelo app, uma sessão aberta, sozinha, não troca a senha: a prova de que a pessoa abriu o link é um cookie assinado pelo servidor. Depois da troca, as sessões nos outros aparelhos são encerradas.
+
+- A assinatura usa `AUTH_RECOVERY_SECRET` ou, sem ela, uma chave derivada da `SUPABASE_SERVICE_ROLE_KEY` (a mesma do cron de push). Em produção, uma das duas precisa estar configurada; sem nenhuma, o link abre a página, mas ela só oferece enviar outro link.
+
+- Pelo modelo de e-mail padrão do Supabase, o link só funciona no navegador onde foi pedido. Para funcionar em qualquer navegador (por exemplo, pedido no app instalado no iPhone e aberto no Safari), troque o link do modelo de e-mail **Reset Password** do Supabase Auth por `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/redefinir-senha`. O `/auth/callback` aceita os dois formatos.
+- Recomendado: ligar **Secure password change** nas opções do provedor Email do Supabase Auth. Com ela, trocar a senha pela API exige login recente ou reautenticação. Sem ela, qualquer sessão válida pode trocar a senha chamando a API do Supabase direto, sem passar pela tela do app.
 
 ---
 

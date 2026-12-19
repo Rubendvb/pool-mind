@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useState, useId } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { addTask } from "@/app/(app)/tarefas/actions";
 import { TaskPoolField, type TaskPoolOption } from "./TaskPoolField";
 
 export function NewTaskButton({ pool }: { pool: TaskPoolOption | null }) {
+  const fieldId = useId();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,8 +41,9 @@ export function NewTaskButton({ pool }: { pool: TaskPoolOption | null }) {
       <Modal open={open} onClose={() => setOpen(false)} title="Nova Tarefa">
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-ocean-400 font-medium">Título</label>
+            <label htmlFor={`${fieldId}-title`} className="text-xs text-ocean-400 font-medium">Título</label>
             <input
+              id={`${fieldId}-title`}
               name="title"
               type="text"
               placeholder="Ex: Limpar skimmer"
@@ -51,8 +53,9 @@ export function NewTaskButton({ pool }: { pool: TaskPoolOption | null }) {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1">
-              <label className="text-xs text-ocean-400 font-medium">Categoria</label>
+              <label htmlFor={`${fieldId}-category`} className="text-xs text-ocean-400 font-medium">Categoria</label>
               <select
+                id={`${fieldId}-category`}
                 name="category"
                 required
                 className="glass px-3 py-2.5 text-white outline-none focus:ring-1 focus:ring-ocean-500 rounded-xl text-sm bg-transparent"
@@ -63,8 +66,9 @@ export function NewTaskButton({ pool }: { pool: TaskPoolOption | null }) {
               </select>
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs text-ocean-400 font-medium">Frequência</label>
+              <label htmlFor={`${fieldId}-frequency`} className="text-xs text-ocean-400 font-medium">Frequência</label>
               <select
+                id={`${fieldId}-frequency`}
                 name="frequency"
                 required
                 className="glass px-3 py-2.5 text-white outline-none focus:ring-1 focus:ring-ocean-500 rounded-xl text-sm bg-transparent"
@@ -78,8 +82,9 @@ export function NewTaskButton({ pool }: { pool: TaskPoolOption | null }) {
             </div>
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-ocean-400 font-medium">Próxima execução</label>
+            <label htmlFor={`${fieldId}-next_due`} className="text-xs text-ocean-400 font-medium">Próxima execução</label>
             <input
+              id={`${fieldId}-next_due`}
               name="next_due"
               type="date"
               defaultValue={today}

@@ -338,12 +338,60 @@ export const signInSchema = z.object({
 });
 
 // Supabase Auth default minimum is 6 characters
-export const signUpSchema = z.object({
-  email,
-  password: z
-    .string({ error: "Informe a senha" })
-    .min(6, { error: "A senha deve ter pelo menos 6 caracteres" })
-    .max(72, { error: "A senha deve ter no máximo 72 caracteres" }),
+const newPassword = z
+  .string({ error: "Informe a senha" })
+  .min(6, { error: "A senha deve ter pelo menos 6 caracteres" })
+  .max(72, { error: "A senha deve ter no máximo 72 caracteres" });
+
+export const signUpSchema = z.object({ email, password: newPassword });
+
+/** "Esqueci minha senha": only the e-mail */
+export const passwordResetRequestSchema = z.object({ email });
+
+/**
+ * New password (recovery link or Configurações). Typed once: the form has a
+ * "Mostrar senha" switch instead of a confirmation field.
+ */
+export const newPasswordSchema = z.object({ password: newPassword });
+
+// ─── Push notifications ───────────────────────────────────────────────────
+
+/**
+ * Push services of the browsers in use (Chrome/Edge/Opera/Samsung: FCM; Firefox:
+ * Mozilla; Safari: Apple; old Edge: WNS). The daily cron POSTs to the stored
+ * endpoint, so an arbitrary URL would make the server call any host (SSRF).
+ */
+const PUSH_HOSTS = ["fcm.googleapis.com", "android.googleapis.com"];
+const PUSH_HOST_SUFFIXES = [".push.services.mozilla.com", ".notify.windows.com", ".push.apple.com"];
+
+export function isAllowedPushEndpoint(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.port !== "" || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase();
+  return PUSH_HOSTS.includes(host) || PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
+
+const pushEndpoint = z
+  .string({ error: "Inscrição inválida" })
+  .max(1000, { error: "Inscrição inválida" })
+  .refine(isAllowedPushEndpoint, { error: "Serviço de notificação não suportado neste navegador" });
+
+/** base64url keys from PushSubscription.toJSON() */
+const pushKey = (max: number) =>
+  z.string({ error: "Inscrição inválida" }).regex(/^[A-Za-z0-9_-]+=*$/, { error: "Inscrição inválida" }).max(max);
+
+export const pushSubscriptionSchema = z.object({
+  endpoint: pushEndpoint,
+  keys: z.object({ p256dh: pushKey(200), auth: pushKey(100) }, { error: "Inscrição inválida" }),
+});
+
+export const pushUnsubscribeSchema = z.object({
+  endpoint: z.string({ error: "Inscrição inválida" }).min(1).max(1000),
 });
 
 // ─── Treatment plans (migration 014) ──────────────────────────────────────

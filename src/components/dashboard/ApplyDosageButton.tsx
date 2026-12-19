@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import type { Product, DosageRecommendation } from "@/types";
 import { confirmProductApplication } from "@/app/(app)/actions";
 import { calcApplicationCost, convertQuantity, formatCurrency } from "@/lib/finance";
@@ -26,6 +26,7 @@ export function ApplyDosageButton({ dosage, product, measurementId }: Props) {
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const [isPending, startTransition] = useTransition();
   const { toast } = useToast();
+  const id = useId();
 
   const qtyNum = parseFloat(qty) || 0;
   const cost = calcApplicationCost(qtyNum, dosage.unit, product);
@@ -62,7 +63,7 @@ export function ApplyDosageButton({ dosage, product, measurementId }: Props) {
         notes || null,
         idempotencyKey
       );
-      if (result?.error) {
+      if ("error" in result) {
         setError(result.error);
       } else {
         setOpen(false);
@@ -96,15 +97,21 @@ export function ApplyDosageButton({ dosage, product, measurementId }: Props) {
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className={labelClass}>Quantidade usada ({dosage.unit})</label>
+            <label htmlFor={`${id}-qty`} className={labelClass}>Quantidade usada ({dosage.unit})</label>
             <input
+              id={`${id}-qty`}
               type="number"
+              inputMode="decimal"
               min="0"
-              step="0.01"
+              // Doses in kg/L carry 3 decimals (1 g / 1 ml)
+              step="any"
               value={qty}
               onChange={(e) => setQty(e.target.value)}
               className={inputClass}
             />
+            {dosage.amount > 0 && qtyNum > dosage.amount * 1.2 && (
+              <p className="text-xs text-status-warning">⚠️ Mais de 20% acima da dose calculada.</p>
+            )}
           </div>
 
           {cost !== null && (
@@ -115,8 +122,9 @@ export function ApplyDosageButton({ dosage, product, measurementId }: Props) {
           )}
 
           <div className="flex flex-col gap-1">
-            <label className={labelClass}>Observações</label>
+            <label htmlFor={`${id}-notes`} className={labelClass}>Observações</label>
             <input
+              id={`${id}-notes`}
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
